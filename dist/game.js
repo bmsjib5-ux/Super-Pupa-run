@@ -4570,7 +4570,7 @@
     const dt = Math.min(.033, Math.max(0, (time - last) / 1000 || 0));
     last = time;
     // the card screen covers everything: leave the phone's time to it
-    if (cardsOpen || matchOpen || potionOpen || blocksOpen || screwsOpen || logicOpen || mazeOpen || survivorOpen || gardenOpen || defenseOpen || rhythmOpen || fishingOpen) { requestAnimationFrame(frame); return; }
+    if (cardsOpen || matchOpen || potionOpen || blocksOpen || screwsOpen || logicOpen || mazeOpen || survivorOpen || gardenOpen || defenseOpen || rhythmOpen || fishingOpen || snakeOpen) { requestAnimationFrame(frame); return; }
     update(dt);
     render(time);
     drawShopPreview(time);
@@ -5993,7 +5993,7 @@
     // device's. Otherwise only the balance is corrected, keeping whatever
     // the coins did here while the request was out.
     applyCloudSave(remote, uid, sentCoins, full, sentGems = save.gems) {
-      const xp = save.shop.heroXp, stars = save.stars, rewards = save.worldRewards, cards = save.cards, match = save.match, potion = save.potion, blocks = save.blocks, screws = save.screws, logic = save.logic, maze = save.maze, survivor = save.survivor, garden = save.garden, defense = save.defense, rhythm = save.rhythm, fishing = save.fishing;
+      const xp = save.shop.heroXp, stars = save.stars, rewards = save.worldRewards, cards = save.cards, match = save.match, potion = save.potion, blocks = save.blocks, screws = save.screws, logic = save.logic, maze = save.maze, survivor = save.survivor, garden = save.garden, defense = save.defense, rhythm = save.rhythm, fishing = save.fishing, snake = save.snake;
       if (full) {
         Object.assign(save, remote);
       } else {
@@ -6030,6 +6030,8 @@
       // Pupa's dance beat: each chart's best stars and score (the timing nudge stays this device's)
       if (remote.rhythm || rhythm) save.rhythm = { stars: most(rhythm?.stars, remote.rhythm?.stars), best: most(rhythm?.best, remote.rhythm?.best), offset: Number(rhythm?.offset) || 0 };
       // moon lake fishing: most catches, biggest fish, higher gear
+      // the snake: best score and stars on each board, the most fruit eaten (the look stays this device's)
+      if (remote.snake || snake) save.snake = { best: most(snake?.best, remote.snake?.best), stars: most(snake?.stars, remote.snake?.stars), eaten: Math.max(Number(snake?.eaten) || 0, Number(remote.snake?.eaten) || 0), skin: snake?.skin || "pink" };
       if (remote.fishing || fishing) save.fishing = { caught: most(fishing?.caught, remote.fishing?.caught), best: most(fishing?.best, remote.fishing?.best), gear: most(fishing?.gear, remote.fishing?.gear), total: Math.max(Number(fishing?.total) || 0, Number(remote.fishing?.total) || 0) };
       // Pupa Logic: practice stars; the later day's streak (on the same day the longer)
       if (remote.logic || logic) {
@@ -6141,6 +6143,13 @@
       if (open && state === "playing") togglePause(true);
       if (!open) renderLobby();
     },
+    // and the snake (snake.js)
+    setSnakeOpen(open) {
+      snakeOpen = open;
+      document.body.classList.toggle("dialog-open", open);
+      if (open && state === "playing") togglePause(true);
+      if (!open) renderLobby();
+    },
     showModes() { showModes(); },
     resumeTopup(orderId, fromReturn) { openTopup(null, { orderId, fromReturn }); }
   };
@@ -6157,6 +6166,7 @@
   let defenseOpen = false;
   let rhythmOpen = false;
   let fishingOpen = false;
+  let snakeOpen = false;
 
   // Card progress from two copies of a save (see cards.js): every card at
   // the higher level, the best stars of each stage; the team comes from
@@ -6588,7 +6598,7 @@
   // (the lobby), the dodge run or the card battles. The lobby's
   // "เลือกโหมด" button comes back here.
   const modeUi = { screen: document.querySelector("#modeScreen") };
-  const skipModes = ["level", "cards", "match", "potion", "blocks", "screws", "logic", "maze", "survivor", "garden", "defense", "rhythm", "fishing"].some(key => new URLSearchParams(location.search).has(key));
+  const skipModes = ["level", "cards", "match", "potion", "blocks", "screws", "logic", "maze", "survivor", "garden", "defense", "rhythm", "fishing", "snake"].some(key => new URLSearchParams(location.search).has(key));
   let newsWaiting = false;
   let modesOpen = false;
 
@@ -6636,6 +6646,7 @@
     if (mode === "defense") { window.PupaDefense?.open(); return; }
     if (mode === "rhythm") { window.PupaRhythm?.open(); return; }
     if (mode === "fishing") { window.PupaFishing?.open(); return; }
+    if (mode === "snake") { window.PupaSnake?.open(); return; }
     if (mode === "runner") openRunnerLevels();
     else ui.startBtn.focus();
     // what's new waits for the adventure, where it fits
@@ -6655,7 +6666,7 @@
   const XMAS_ART = {
     "pupa-hero-3d": "xmas-pupa", "pupav2-hero": "xmas-pupav2", "ikuya-hero": "xmas-ikuya", "pangji-hero": "xmas-pangji",
     "baitoey-hero": "xmas-baitoey", "chantra-hero": "xmas-pangji", "jibjib-hero": "xmas-jibjib",
-    "mode-potion": "xmas-potion", "mode-blocks": "xmas-blocks", "mode-screws": "xmas-screws", "mode-logic": "xmas-logic", "mode-maze": "xmas-maze", "mode-survivor": "xmas-survivor", "mode-garden": "xmas-garden", "mode-defense": "xmas-defense", "mode-rhythm": "xmas-rhythm", "mode-fishing": "xmas-fishing",
+    "mode-potion": "xmas-potion", "mode-blocks": "xmas-blocks", "mode-screws": "xmas-screws", "mode-logic": "xmas-logic", "mode-maze": "xmas-maze", "mode-survivor": "xmas-survivor", "mode-garden": "xmas-garden", "mode-defense": "xmas-defense", "mode-rhythm": "xmas-rhythm", "mode-fishing": "xmas-fishing", "mode-snake": "xmas-snake",
   };
   function xmasOn() {
     const asked = new URLSearchParams(location.search).get("season");
@@ -6677,10 +6688,11 @@
   // Shown each time the game opens until the player ticks "don't show"; a
   // new NEWS_VERSION brings it back. Each card jumps to where the new thing
   // lives. Add new entries at the top and bump NEWS_VERSION.
-  const NEWS_VERSION = "2026-11-19a";
+  const NEWS_VERSION = "2026-12-08a";
   const NEWS_DATE = "11 ต.ค. 2569";
   const NEWS_SEEN_KEY = "superPupaRunNewsSeen";
   const NEWS = [
+    { tag: "โหมดใหม่", title: "🐍 งูน้อยตะลุยสวน · เกมงู 6 ด่าน", text: "โหมดใหม่ในหน้าเลือกโหมด พาน้องงูเก็บผลไม้ให้ตัวยาวที่สุด ปัดนิ้วบนกระดาน แตะปุ่มลูกศร หรือกดลูกศร/WASD เพื่อเลี้ยว ห้ามชนกำแพง น้ำ หรือหางตัวเอง ยิ่งกินยิ่งเร็ว 🍒 1 แต้ม 🍓 2 🍇 3 และ 🌟 ดาวทอง 5 แต้มที่อยู่ไม่นาน มีของช่วย 🛡️ โล่หลบให้ 1 ครั้ง 👻 ทะลุตัวเอง 🐢 ช้าลง ✂️ ตัดหางให้สั้น 6 ด่าน: 🌸 สวนดอกไม้ (ทะลุขอบได้) 🍒 รั้วสวนเชอร์รี่ 🍄 ป่าเห็ด 🌀 ประตูมิติ 🏰 เขาวงกตปราสาท 🌙 ทะเลสาบจันทร์ ได้ดาวตามแต้ม ได้ ★ แล้วเปิดด่านต่อไป สะสมดาวปลดล็อกลายน้องงู มิ้นต์ ทองคำ และสายรุ้ง ได้เหรียญทุกเกม ดาวใหม่ดวงละ 💎 5 และได้ดาวด่านใหม่ครั้งแรกได้ผลึกดาว ✧ 3 กับแร่ ⛏ 5 ไว้ใช้ในศึกการ์ด", image: "snake", open: () => { closeNews(); window.PupaSnake?.open(); } },
     { tag: "ด่านใหม่", title: "👑 ห้องยาวิเศษ Pupa ครบ 200 ด่าน! เพิ่มอีก 40 ด่าน (161–200)", text: "เพิ่ม 4 บทใหม่ ทุกด่านซ่อนชั้นล่างทุกขวด ❓ และไม่มีขวดว่างธรรมดา แต่ละบทเน้นลูกเล่นต่างกัน: 🧊 ธารน้ำแข็งนิรันดร์ (161–170) ขวดแข็งตัว 4–6 ขวดพร้อมกัน · 🌧️ ม่านฝนจันทรา (171–180) ขวดหยด 4–6 ขวด ที่พักส่วนใหญ่เป็นขวดจิ๋ว 2 ชั้น · 🖼️ หอศิลป์ต้องสาป (181–190) ที่พักน้ำยาแค่ 3 ขวด ส่วนใหญ่เป็นขวดสีเฉพาะและขวดกรวย · 👑 บัลลังก์ราชันย์แห่งยา (191–200) บทสุดท้าย น้ำยา 14 สี เพิ่มสีใหม่ 🍷 ไวน์ทับทิม ♠ ทุกลูกเล่นมาพร้อมกัน ทุกด่านคัดกระดานที่ยากที่สุดและใช้เป้า ★★★ แบบเข้ม ทุกด่านแก้ได้แน่นอน ผ่านด่านสุดท้ายของแต่ละบทครั้งแรกได้โบนัส 💎 20 ผ่านครบ 200 ด่านคือราชันย์แห่งห้องยา!", image: "potion", open: () => { closeNews(); window.PupaPotion?.open(); } },
     { tag: "ด่านใหม่", title: "🌀 ห้องยาวิเศษ Pupa เพิ่มอีก 20 ด่าน (141–160) ระดับตำนาน", text: "เปิด 2 บทระดับตำนานที่ยากที่สุดในห้องยา: 🌘 เขาวงกตหมอกจันทร์ (ด่าน 141–150) รวมสองอย่างที่โหดที่สุดไว้ด้วยกัน ทุกขวดซ่อนชั้นล่าง ❓ และไม่มีขวดว่างธรรมดาเลยสักขวด ต้องพักน้ำยาในขวดจิ๋ว ขวดสีเฉพาะ หรือขวดกรวยเท่านั้น และ 🌀 ประตูมิติสุดท้าย (ด่าน 151–160) ที่พักน้ำยาน้อยลงอีก บางด่านมีขวดจิ๋วแค่ 2 ชั้น น้ำแข็งแข็งตัวนานขึ้น ลูกเล่นซ้อนกัน 5–7 แบบ น้ำยา 12–13 สี ทุกด่านคัดกระดานที่ยากที่สุดมาให้และใช้เป้า ★★★ แบบเข้ม ทุกด่านแก้ได้แน่นอน ผ่านด่าน 150 และ 160 ครั้งแรกได้โบนัส 💎 20 ผ่านครบ 160 ด่านคือตำนานแห่งห้องยา!", image: "potion", open: () => { closeNews(); window.PupaPotion?.open(); } },
     { tag: "ด่านใหม่", title: "💀 ห้องยาวิเศษ Pupa เพิ่มอีก 20 ด่าน (121–140) ยากสุดขีด", text: "เปิด 2 บทที่โหดที่สุด: 🌫️ ห้องหมอกมนตรา (ด่าน 121–130) หมอกปกคลุมทุกด่าน ทุกขวดซ่อนชั้นล่าง ❓ ลูกเล่นซ้อนกัน 4–6 แบบ และ 🌑 วิหารจันทร์ดับ (ด่าน 131–140) ไม่มีขวดว่างธรรมดาเลยสักขวด! ต้องพักน้ำยาในขวดจิ๋ว ขวดสีเฉพาะ หรือขวดกรวยเท่านั้น น้ำยา 12–13 สี ทุกด่านคัดกระดานที่ยากที่สุดมาให้ และเป้า ★★★ เข้มขึ้น: คิดจากทางที่สั้นที่สุดที่ค้นหาได้ (บางด่านจาก 92 ครั้งเหลือ 56 ครั้ง) ทุกด่านแก้ได้แน่นอน ผ่านด่าน 130 และ 140 ครั้งแรกได้โบนัส 💎 20 ผ่านครบ 140 ด่านคือปรมาจารย์ห้องยาตัวจริง!", image: "potion", open: () => { closeNews(); window.PupaPotion?.open(); } },
@@ -6884,7 +6896,7 @@
       }
       return row;
     }
-    if (kind === "potion" || kind === "blocks" || kind === "screws" || kind === "logic" || kind === "maze" || kind === "survivor" || kind === "garden" || kind === "defense" || kind === "rhythm" || kind === "fishing") {
+    if (kind === "potion" || kind === "blocks" || kind === "screws" || kind === "logic" || kind === "maze" || kind === "survivor" || kind === "garden" || kind === "defense" || kind === "rhythm" || kind === "fishing" || kind === "snake") {
       // the puzzle mode's picture from the mode picker
       const img = document.createElement("img");
       img.src = `assets/mode-${kind}.webp`;
@@ -8658,6 +8670,7 @@
     if (defenseOpen) { window.PupaDefense?.key?.(event); return; }
     if (rhythmOpen) { window.PupaRhythm?.key?.(event); return; }
     if (fishingOpen) { window.PupaFishing?.key?.(event); return; }
+    if (snakeOpen) { window.PupaSnake?.key?.(event); return; }
     if (modesOpen) return;
     if (shopOpen || levelsOpen) { if (event.key === "Escape") { event.preventDefault(); if (shopOpen) closeShop(); else closeLevels(); } return; }
     if (event.key === "Escape" || event.key.toLowerCase() === "p") { event.preventDefault(); togglePause(); return; }
