@@ -503,7 +503,8 @@
     g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r);
     g.closePath();
   }
-  // the board itself, drawn once a size: grass, walls, water
+  // the board itself, drawn once a size: see-through cells over the scene
+  // (a faint checker so the cells still read), the walls, the water
   function paintBoard() {
     const p = play, B = S.board(p.id), T = S.MAP_BY_ID[p.id].theme;
     boardCanvas.width = Math.round(cs * B.w * dpr); boardCanvas.height = Math.round(cs * B.h * dpr);
@@ -513,23 +514,15 @@
     for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
       const i = y * B.w + x, px = x * cs, py = y * cs;
       if (B.water[i]) {
+        g.globalAlpha = .55;
         g.fillStyle = T.water; g.fillRect(px, py, cs, cs);
+        g.globalAlpha = 1;
         g.strokeStyle = "rgba(255,255,255,.28)"; g.lineWidth = Math.max(1, cs * .06);
         g.beginPath(); g.arc(px + cs * .35, py + cs * (.35 + hash(i) * .3), cs * .16, .2 * Math.PI, .8 * Math.PI); g.stroke();
         continue;
       }
-      g.fillStyle = (x + y) % 2 ? T.b : T.a;
+      g.fillStyle = (x + y) % 2 ? "rgba(255,255,255,.07)" : "rgba(255,255,255,.17)";
       g.fillRect(px, py, cs, cs);
-      if (!B.block[i] && hash(i) < .07) {
-        // a little flower (or a star at night)
-        const fx = px + cs * (.25 + hash(i + 7) * .5), fy = py + cs * (.25 + hash(i + 3) * .5);
-        if (T.night) { g.fillStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.arc(fx, fy, Math.max(1, cs * .05), 0, Math.PI * 2); g.fill(); }
-        else {
-          g.fillStyle = ["#ffffff", "#ffd1e8", "#fff3a6"][Math.floor(hash(i + 11) * 3)];
-          for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; g.beginPath(); g.arc(fx + Math.cos(a) * cs * .07, fy + Math.sin(a) * cs * .07, cs * .05, 0, Math.PI * 2); g.fill(); }
-          g.fillStyle = "#ffb020"; g.beginPath(); g.arc(fx, fy, cs * .04, 0, Math.PI * 2); g.fill();
-        }
-      }
     }
     const wall = ART[`wall-${p.id}`];
     for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
@@ -579,13 +572,10 @@
     g.clearRect(0, 0, W, H);
     const since = now - p.shake;
     if (p.shake && since < 320 && !calm()) { const a = cs * .18 * (1 - since / 320); g.translate((Math.random() - .5) * a, (Math.random() - .5) * a); }
-    // the board, lifted off the scene in a rounded frame
+    // the board, see-through over the scene, in a rounded frame
     const bw = cs * B.w, bh = cs * B.h, rad = Math.min(cs * .6, 18);
     g.save();
     roundRect(g, ox, oy, bw, bh, rad);
-    g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = 22; g.shadowOffsetY = 8;
-    g.fillStyle = "#000"; g.fill();
-    g.shadowColor = "transparent";
     g.clip();
     g.drawImage(boardCanvas, ox, oy, bw, bh);
     g.restore();
