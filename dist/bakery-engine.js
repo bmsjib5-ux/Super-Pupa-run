@@ -1,0 +1,305 @@
+// ร้านขนมของ Pupa (the sweet shop sort): the rules, with no page in them,
+// so Node can test them too. Sweets sit in crates on the shelves, three to
+// a layer, layers stacked one under another; only a crate's top layer can
+// be picked, and the layer under it shows once it is empty. Customers come
+// with orders, each for three of one sweet. A sweet picked goes to an open
+// order that wants it, or else waits on the tray; when an order opens, the
+// tray's sweets that it wants go to it. A sweet with nowhere to go (the
+// tray full) ends the game. Some crates are chained until enough orders
+// are served. Every level is dealt from its own seed, and its orders come
+// from a way of playing it that never needs more tray than it has, so each
+// can be done.
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.PupaBakeryEngine = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const LEVELS = 60;
+  const SLOTS = 3;      // a layer holds three
+  const NEED = 3;       // an order wants three
+  const TRAY = 5;       // the waiting tray
+  const SWEETS = [
+    { id: "cupcake", name: "คัพเค้ก", emoji: "🧁" },
+    { id: "donut", name: "โดนัท", emoji: "🍩" },
+    { id: "macaron", name: "มาการอง", emoji: "🟣" },
+    { id: "cookie", name: "คุกกี้", emoji: "🍪" },
+    { id: "croissant", name: "ครัวซองต์", emoji: "🥐" },
+    { id: "pudding", name: "พุดดิ้ง", emoji: "🍮" },
+    { id: "lollipop", name: "อมยิ้ม", emoji: "🍭" },
+    { id: "candy", name: "ลูกอม", emoji: "🍬" },
+    { id: "cake", name: "เค้กสตรอว์เบอร์รี", emoji: "🍰" },
+    { id: "icecream", name: "ไอศกรีม", emoji: "🍦" },
+    { id: "waffle", name: "วาฟเฟิล", emoji: "🧇" },
+    { id: "dango", name: "ดังโงะ", emoji: "🍡" },
+    { id: "chocolate", name: "ช็อกโกแลต", emoji: "🍫" },
+    { id: "tart", name: "ทาร์ตเชอร์รี", emoji: "🥧" }
+  ];
+  const CUSTOMERS = ["bunny", "bear", "kitten", "duck"];
+
+  // A small seeded random source.
+  function random(seed) {
+    let s = seed >>> 0 || 1;
+    return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const shuffled = (list, rnd) => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
+
+  // ---- A level ----
+  // How many sweets, crates and layers; how many orders are open at once;
+  // chained crates; how much tray the way it is dealt from may use (less
+  // than the player has early on, for room to spare); and the time.
+  function levelOf(n) {
+    const num = Math.max(1, Math.min(LEVELS, Math.floor(n) || 1));
+    const kinds = Math.min(SWEETS.length, 3 + Math.ceil(num / 5));
+    const crates = Math.min(12, 4 + Math.ceil(num / 6));
+    const depth = Math.min(4, 1 + Math.floor((num + 2) / 12));
+    const open = num >= 40 || (num >= 10 && num % 5 === 0) ? 2 : 3;
+    const locks = num < 8 ? 0 : num < 25 ? 1 : 2;
+    const room = num < 12 ? 3 : num < 30 ? 4 : 5;
+    return { num, kinds, crates, depth, open, locks, room };
+  }
+  // seconds for a level: a little for each sweet, more the deeper they lie
+  const timeFor = (level, items) => Math.round(25 + items * (1.7 + level.depth * .3));
+
+  // ---- A board ----
+  // crates: [{ layers: [[sweet or null] x3, ...] top first, lock: orders
+  // served to unchain it (0 for none) }]
+  const topOf = (crate) => crate.layers.findIndex(layer => layer.some(x => x != null));
+  const isOpenCrate = (state, c) => state.crates[c].lock <= state.served;
+  function clone(state) {
+    return { ...state, crates: state.crates.map(c => ({ layers: c.layers.map(l => l.slice()), lock: c.lock })), orders: state.orders.map(o => o && { ...o }), queue: state.queue.slice(), tray: state.tray.slice() };
+  }
+  // what can be picked now: [crate, slot]
+  function picks(state) {
+    const out = [];
+    state.crates.forEach((crate, c) => {
+      if (!isOpenCrate(state, c)) return;
+      const t = topOf(crate);
+      if (t < 0) return;
+      crate.layers[t].forEach((x, s) => { if (x != null) out.push([c, s]); });
+    });
+    return out;
+  }
+  const left = (state) => state.crates.reduce((a, c) => a + c.layers.reduce((b, l) => b + l.filter(x => x != null).length, 0), 0);
+
+  // ---- Playing ----
+  function create(level, dealt = deal(level)) {
+    const state = {
+      level: level.num, crates: dealt.crates.map(c => ({ layers: c.layers.map(l => l.slice()), lock: c.lock })),
+      orders: [], queue: dealt.queue.slice(), total: dealt.queue.length, served: 0,
+      tray: [], trayCap: TRAY, over: false, won: false, lost: false, time: dealt.time
+    };
+    for (let i = 0; i < level.open; i++) state.orders.push(state.queue.length ? { kind: state.queue.shift(), have: 0, who: i % CUSTOMERS.length } : null);
+    return state;
+  }
+  // after anything lands: full orders are served and the next customer
+  // comes; the tray's sweets go to the orders that want them; chains fall
+  function settle(state, events) {
+    for (let again = true; again;) {
+      again = false;
+      state.orders.forEach((o, i) => {
+        if (!o || o.have < NEED) return;
+        state.served++;
+        events.push({ type: "served", order: i, kind: o.kind });
+        const who = (o.who + state.orders.length) % CUSTOMERS.length;
+        state.orders[i] = state.queue.length ? { kind: state.queue.shift(), have: 0, who } : null;
+        if (state.orders[i]) events.push({ type: "customer", order: i, kind: state.orders[i].kind });
+        again = true;
+      });
+      for (let t = 0; t < state.tray.length; t++) {
+        const k = state.tray[t], i = state.orders.findIndex(o => o && o.kind === k && o.have < NEED);
+        if (i < 0) continue;
+        state.tray.splice(t, 1);
+        state.orders[i].have++;
+        events.push({ type: "fromTray", tray: t, order: i, kind: k });
+        t--;
+        again = true;
+      }
+    }
+    state.crates.forEach((crate, c) => {
+      if (crate.lock && crate.lock <= state.served) { events.push({ type: "unlock", crate: c }); crate.lock = 0; }
+    });
+    if (!state.orders.some(Boolean) && !state.queue.length && !state.tray.length && !left(state)) {
+      state.over = state.won = true;
+      events.push({ type: "win" });
+    } else if (!picks(state).length) {
+      // nothing left to pick (the rest chained up): stuck
+      state.over = state.lost = true;
+      events.push({ type: "stuck" });
+    }
+  }
+  // Pick the sweet at a crate's slot. Returns what happened, for the screen.
+  function tap(state, c, s) {
+    const events = [];
+    const crate = state.crates[c];
+    if (state.over || !crate || !isOpenCrate(state, c)) return events;
+    const t = topOf(crate);
+    if (t < 0 || crate.layers[t][s] == null) return events;
+    const k = crate.layers[t][s];
+    const i = state.orders.findIndex(o => o && o.kind === k && o.have < NEED);
+    if (i < 0 && state.tray.length >= state.trayCap) {
+      // nowhere to go: the game is over (the sweet stays where it was)
+      state.over = state.lost = true;
+      events.push({ type: "lose", crate: c, slot: s, kind: k });
+      return events;
+    }
+    crate.layers[t][s] = null;
+    if (i >= 0) { state.orders[i].have++; events.push({ type: "order", crate: c, slot: s, order: i, kind: k }); }
+    else { state.tray.push(k); events.push({ type: "tray", crate: c, slot: s, tray: state.tray.length - 1, kind: k }); }
+    if (topOf(crate) !== t && topOf(crate) >= 0) events.push({ type: "reveal", crate: c });
+    settle(state, events);
+    return events;
+  }
+
+  // ---- Helpers the player can use ----
+  // one more place on the tray
+  function addSlot(state) {
+    if (state.over || state.trayCap >= TRAY + 2) return false;
+    state.trayCap++;
+    return true;
+  }
+  // the sweets on show change places among the open crates
+  function shuffle(state, rnd = Math.random) {
+    if (state.over) return false;
+    const spots = picks(state).map(([c, s]) => [c, topOf(state.crates[c]), s]);
+    const kinds = shuffled(spots.map(([c, t, s]) => state.crates[c].layers[t][s]), rnd);
+    spots.forEach(([c, t, s], i) => { state.crates[c].layers[t][s] = kinds[i]; });
+    return spots.length > 1;
+  }
+  // a wand: the first open order is filled at once, from the tray, then
+  // the sweets on show, then any crate at all
+  function magic(state) {
+    const events = [];
+    if (state.over) return events;
+    const i = state.orders.findIndex(Boolean);
+    if (i < 0) return events;
+    const o = state.orders[i];
+    while (o.have < NEED) {
+      const t = state.tray.indexOf(o.kind);
+      if (t >= 0) { state.tray.splice(t, 1); o.have++; events.push({ type: "fromTray", tray: t, order: i, kind: o.kind }); continue; }
+      const spot = picks(state).find(([c, s]) => state.crates[c].layers[topOf(state.crates[c])][s] === o.kind)
+        || state.crates.flatMap((crate, c) => crate.layers.flatMap((l, li) => l.map((x, s) => (x === o.kind ? [c, s, li] : null)))).find(Boolean);
+      if (!spot) break;
+      const [c, s] = spot, crate = state.crates[c], li = spot[2] ?? topOf(crate), before = topOf(crate);
+      crate.layers[li][s] = null;
+      o.have++;
+      events.push({ type: "order", crate: c, slot: s, order: i, kind: o.kind, magic: true });
+      if (topOf(crate) !== before && topOf(crate) >= 0) events.push({ type: "reveal", crate: c });
+    }
+    settle(state, events);
+    return events;
+  }
+
+  // ---- Dealing a level ----
+  // A board at random: each crate's layers part-filled (the top one more),
+  // a whole number of threes of each sweet, then chains. Its orders come
+  // from playing it a way that keeps the sweets waiting for a three of
+  // their kind within `room`; that way is kept too (`plan`), proof that it
+  // can be done.
+  function board(level, rnd) {
+    const crates = [];
+    for (let c = 0; c < level.crates; c++) {
+      const layers = [];
+      for (let d = 0; d < level.depth; d++) {
+        const n = d === 0 ? (rnd() < .75 ? 3 : 2) : 1 + Math.floor(rnd() * 3);
+        const layer = [null, null, null], at = shuffled([0, 1, 2], rnd).slice(0, n);
+        for (const s of at) layer[s] = 0;
+        layers.push(layer);
+      }
+      crates.push({ layers, lock: 0 });
+    }
+    // trim to a whole number of threes, from the bottom layers up
+    let cells = crates.flatMap((cr, c) => cr.layers.flatMap((l, d) => l.map((x, s) => (x === 0 ? [c, d, s] : null)))).filter(Boolean);
+    while (cells.length % NEED) {
+      const deep = cells.filter(([, d]) => d > 0);
+      const [c, d, s] = (deep.length ? deep : cells)[Math.floor(rnd() * (deep.length || cells.length))];
+      crates[c].layers[d][s] = null;
+      cells = cells.filter(([a, b, e]) => !(a === c && b === d && e === s));
+    }
+    const threes = cells.length / NEED, kinds = Math.min(level.kinds, threes);
+    const pick = shuffled(SWEETS.map((_, i) => i), rnd).slice(0, kinds);
+    const sweets = [];
+    for (let t = 0; t < threes; t++) { const k = t < kinds ? pick[t] : pick[Math.floor(rnd() * kinds)]; sweets.push(k, k, k); }
+    shuffled(sweets, rnd);
+    cells.forEach(([c, d, s], i) => { crates[c].layers[d][s] = sweets[i]; });
+    for (const cr of crates) cr.layers = cr.layers.filter(l => l.some(x => x != null));
+    // chains: on crates past the first row, after a few orders
+    const chained = shuffled(crates.map((_, c) => c).filter(c => c >= 3), rnd).slice(0, level.locks);
+    chained.forEach((c, i) => { crates[c].lock = i === 0 ? 2 + Math.floor(rnd() * 3) : 5 + Math.floor(rnd() * 4); });
+    return crates;
+  }
+  // Play a board without its orders known: finish the threes begun, else
+  // begin one (a sweet with more of its kind on show first) while fewer
+  // than `room` wait. Returns the threes in the order made (the orders)
+  // and the picks, or null at a dead end.
+  function plan(crates, level, rnd, room = level.room) {
+    const st = { crates: crates.map(c => ({ layers: c.layers.map(l => l.slice()), lock: c.lock })), served: 0 };
+    const pending = {}, queue = [], taps = [];
+    let waiting = 0;
+    for (;;) {
+      const can = picks(st);
+      if (!can.length) return left(st) ? null : { queue, taps };
+      const kindAt = ([c, s]) => st.crates[c].layers[topOf(st.crates[c])][s];
+      const shown = {};
+      for (const p of can) shown[kindAt(p)] = (shown[kindAt(p)] || 0) + 1;
+      const score = (p) => { const k = kindAt(p), n = pending[k] || 0; return n === 2 ? 9 : n === 1 ? 8 : waiting < room ? 1 + Math.min(3, shown[k]) + rnd() : 0; };
+      const scores = can.map(score), best = Math.max(...scores);
+      if (best === 0) return null;
+      const choices = can.filter((p, i) => scores[i] >= best - (best < 8 ? .6 : 0));
+      const p = choices[Math.floor(rnd() * choices.length)], k = kindAt(p);
+      st.crates[p[0]].layers[topOf(st.crates[p[0]])][p[1]] = null;
+      taps.push(p);
+      pending[k] = (pending[k] || 0) + 1;
+      waiting++;
+      if (pending[k] === NEED) { pending[k] = 0; waiting -= NEED; queue.push(k); st.served = queue.length; }
+    }
+  }
+  function deal(level) {
+    for (let attempt = 0; attempt < 300; attempt++) {
+      const rnd = random(level.num * 7919 + attempt * 104729 + 11);
+      const crates = board(level, rnd);
+      for (let tries = 0; tries < 40; tries++) {
+        // a looser way, then played for real: it must never need more
+        // than `room` places on the tray
+        const way = plan(crates, level, rnd, level.room + (tries % 3));
+        if (!way) continue;
+        const items = way.taps.length, dealt = { crates, queue: way.queue, plan: way.taps, time: timeFor(level, items), items, attempt };
+        if (replay(level, dealt) <= level.room) return dealt;
+      }
+    }
+    throw new Error(`level ${level.num}: no deal`);
+  }
+
+  // Play a dealt level's way for real: the most the tray ever held, or
+  // Infinity if it was lost.
+  function replay(level, dealt) {
+    const st = create(level, dealt);
+    st.trayCap = TRAY + 2;
+    let peak = 0;
+    for (const [c, s] of dealt.plan) {
+      tap(st, c, s);
+      peak = Math.max(peak, st.tray.length);
+      if (st.lost) return Infinity;
+    }
+    return st.won ? peak : Infinity;
+  }
+
+  // ---- Stars and rewards ----
+  // by the time left: half or more three stars, a fifth or more two
+  function starsFor(timeLeft, time) {
+    const share = time > 0 ? timeLeft / time : 0;
+    return share >= .45 ? 3 : share >= .2 ? 2 : 1;
+  }
+  // coins each clear (half on a replay); the first clear gems, star dust
+  // and ore for the card battles; three stars the first time more gems
+  function rewardFor(level, first, stars, before = 0) {
+    const coins = Math.round((20 + 5 * level.num) * (first ? 1 : .5));
+    const gems = (first ? 10 : 0) + (stars >= 3 && before < 3 ? 10 : 0);
+    return { coins, gems, dust: first ? 3 : 0, ore: first ? 5 : 0 };
+  }
+
+  return {
+    LEVELS, SLOTS, NEED, TRAY, SWEETS, CUSTOMERS,
+    random, levelOf, timeFor, topOf, picks, left, clone, create, tap, addSlot, shuffle, magic, deal, plan, replay, starsFor, rewardFor
+  };
+});

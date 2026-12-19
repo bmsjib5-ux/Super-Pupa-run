@@ -180,6 +180,8 @@ export function cleanSave(raw) {
     fishing: { caught: intMap(raw.fishing?.caught, 1_000_000), best: intMap(raw.fishing?.best, 100_000), gear: intMap(raw.fishing?.gear, 5), total: int(raw.fishing?.total, 10_000_000) },
     // the snake: best score and stars on each board, all fruit eaten
     snake: { best: intMap(raw.snake?.best, 1_000_000), stars: intMap(raw.snake?.stars, 3), eaten: int(raw.snake?.eaten, 100_000_000) },
+    // the sweet shop sort: best stars per level
+    bakery: { stars: intMap(raw.bakery?.stars, 3) },
     // Pupa Logic: practice stars, and the daily streak (the last day solved)
     logic: cleanLogic(raw.logic),
     shop: { owned: idList(shop.owned), items: intMap(shop.items, 99), petLevels: intMap(shop.petLevels, 9), heroXp: intMap(shop.heroXp, 10_000_000), bring: {} }
@@ -263,6 +265,7 @@ export function mergeSave(current, incoming, baseCoins, baseGems = 0) {
     rhythm: { stars: maxMap(current.rhythm?.stars, incoming.rhythm?.stars), best: maxMap(current.rhythm?.best, incoming.rhythm?.best) },
     fishing: { caught: maxMap(current.fishing?.caught, incoming.fishing?.caught), best: maxMap(current.fishing?.best, incoming.fishing?.best), gear: maxMap(current.fishing?.gear, incoming.fishing?.gear), total: Math.max(current.fishing?.total || 0, incoming.fishing?.total || 0) },
     snake: { best: maxMap(current.snake?.best, incoming.snake?.best), stars: maxMap(current.snake?.stars, incoming.snake?.stars), eaten: Math.max(current.snake?.eaten || 0, incoming.snake?.eaten || 0) },
+    bakery: { stars: maxMap(current.bakery?.stars, incoming.bakery?.stars) },
     logic: mergeLogic(current.logic, incoming.logic),
     shop
   };

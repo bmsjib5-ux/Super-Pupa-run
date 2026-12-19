@@ -1,0 +1,128 @@
+// The sweet shop sort (dist/bakery-engine.js): picking from crates, orders
+// and the tray, chains, helpers, the sixty levels, stars and the save.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { cleanSave, mergeSave } from "../src/merge.js";
+
+const B = createRequire(import.meta.url)("../../dist/bakery-engine.js");
+
+// a shop of crates given top layer first, with these orders to come
+const shop = (crates, queue, open = 2) => B.create({ num: 1, open }, { crates: crates.map(c => (Array.isArray(c) ? { layers: c, lock: 0 } : c)), queue, time: 60 });
+const types = (events) => events.map(e => e.type);
+
+test("bakery: fourteen sweets and four customers, each its own", () => {
+  assert.equal(B.SWEETS.length, 14);
+  assert.equal(new Set(B.SWEETS.map(s => s.id)).size, 14);
+  assert.ok(B.SWEETS.every(s => /^[a-z]+$/.test(s.id) && s.name && s.emoji));
+  assert.equal(new Set(B.CUSTOMERS).size, 4);
+});
+
+test("bakery: a sweet goes to an order that wants it, else to the tray; three serve the order and the next customer comes", () => {
+  const st = shop([[[0, 1, 0]], [[0, 2, 1]], [[1, 2, 2]]], [0, 1, 2]);
+  assert.deepEqual(st.orders.map(o => o.kind), [0, 1]);
+  assert.deepEqual(types(B.tap(st, 1, 2)), ["order"]);
+  assert.deepEqual(types(B.tap(st, 1, 1)), ["tray"]);
+  assert.deepEqual(st.tray, [2]);
+  B.tap(st, 0, 0);
+  B.tap(st, 0, 2);
+  const ev = B.tap(st, 1, 0);
+  assert.ok(types(ev).includes("served"));
+  // order 0 served: the next customer wants 2, and the tray's 2 goes to them
+  assert.equal(st.served, 1);
+  assert.equal(st.orders[0].kind, 2);
+  assert.equal(st.orders[0].have, 1);
+  assert.deepEqual(st.tray, []);
+  assert.ok(types(ev).includes("fromTray"));
+  // nothing picked twice, nothing from an empty slot
+  assert.deepEqual(B.tap(st, 1, 2), []);
+  for (const [c, s] of [[0, 1], [2, 0], [2, 1], [2, 2]]) B.tap(st, c, s);
+  assert.ok(st.won && st.over);
+  assert.equal(st.served, 3);
+});
+
+test("bakery: the layer under shows once the top is empty; a full tray with nowhere to go ends it", () => {
+  const st = shop([[[0, null, null], [1, 1, 1]], [[2, 3, 4]], [[0, 0, 2]]], [1, 0, 2, 3, 4], 1);
+  st.trayCap = 2;
+  const ev = B.tap(st, 0, 0);
+  assert.deepEqual(types(ev), ["tray", "reveal"]);
+  assert.deepEqual(B.picks(st).filter(([c]) => c === 0).length, 3);
+  B.tap(st, 1, 0);
+  assert.equal(st.tray.length, 2);
+  const lose = B.tap(st, 1, 1);
+  assert.deepEqual(types(lose), ["lose"]);
+  assert.ok(st.lost && st.over);
+  assert.equal(st.crates[1].layers[0][1], 3, "the sweet stays put");
+});
+
+test("bakery: a chained crate opens after enough orders; stuck when only chained crates are left", () => {
+  const st = shop([[[0, 0, 0]], { layers: [[1, 1, 1]], lock: 1 }], [0, 1], 1);
+  assert.equal(B.picks(st).some(([c]) => c === 1), false);
+  B.tap(st, 0, 0); B.tap(st, 0, 1);
+  const ev = B.tap(st, 0, 2);
+  assert.ok(types(ev).includes("unlock"));
+  assert.equal(B.picks(st).filter(([c]) => c === 1).length, 3);
+  const stuck = shop([[[0, 0, 1]], { layers: [[0, 1, 1]], lock: 2 }], [0, 1], 1);
+  B.tap(stuck, 0, 0); B.tap(stuck, 0, 1);
+  const ev2 = B.tap(stuck, 0, 2);
+  assert.ok(stuck.over && stuck.lost && types(ev2).includes("stuck"));
+});
+
+test("bakery: the helpers: one more tray place, a shuffle of what shows, a wand that fills the first order", () => {
+  const st = shop([[[0, 1, 2], [3, 3, 3]], [[1, 2, 0]], [[1, 2, 0]]], [3, 0, 1, 2], 1);
+  assert.ok(B.addSlot(st) && B.addSlot(st));
+  assert.equal(B.addSlot(st), false);
+  assert.equal(st.trayCap, B.TRAY + 2);
+  const before = B.picks(st).map(([c, s]) => st.crates[c].layers[B.topOf(st.crates[c])][s]).sort();
+  B.shuffle(st, B.random(5));
+  const after = B.picks(st).map(([c, s]) => st.crates[c].layers[B.topOf(st.crates[c])][s]).sort();
+  assert.deepEqual(after, before, "the same sweets, other places");
+  // the wand reaches the hidden layer for the 3s
+  const ev = B.magic(st);
+  assert.equal(st.served, 1);
+  assert.equal(ev.filter(e => e.type === "order" && e.magic).length, 3);
+  assert.equal(st.crates[0].layers[1].every(x => x == null), true);
+});
+
+test("bakery: sixty levels, each dealt the same every time, a whole number of threes, and a way through within its tray", () => {
+  let last = null;
+  for (let n = 1; n <= B.LEVELS; n++) {
+    const level = B.levelOf(n), d = B.deal(level), again = B.deal(level);
+    assert.deepEqual(d, again, `level ${n}`);
+    const count = {};
+    for (const c of d.crates) for (const l of c.layers) for (const x of l) if (x != null) count[x] = (count[x] || 0) + 1;
+    assert.ok(Object.values(count).every(v => v % B.NEED === 0), `level ${n} threes`);
+    assert.ok(Object.keys(count).length <= level.kinds, `level ${n} kinds`);
+    const orders = {};
+    for (const k of d.queue) orders[k] = (orders[k] || 0) + B.NEED;
+    assert.deepEqual(orders, count, `level ${n} orders match the sweets`);
+    assert.equal(d.crates.length, level.crates);
+    assert.ok(d.crates.every(c => c.layers.length <= level.depth));
+    assert.equal(d.crates.filter(c => c.lock > 0).length, level.locks, `level ${n} chains`);
+    // its way, played for real with the player's tray, wins and needs no more than `room`
+    const st = B.create(level, d);
+    let peak = 0;
+    for (const [c, s] of d.plan) { assert.ok(B.tap(st, c, s).length, `level ${n} pick`); peak = Math.max(peak, st.tray.length); }
+    assert.ok(st.won && peak <= level.room && level.room <= B.TRAY, `level ${n}: won ${st.won} peak ${peak}`);
+    assert.ok(d.time > d.items, `level ${n} time`);
+    if (last) assert.ok(level.kinds >= last.kinds && level.depth >= last.depth, `level ${n} grows`);
+    last = level;
+  }
+  assert.ok(B.deal(B.levelOf(60)).items > 3 * B.deal(B.levelOf(1)).items);
+  assert.equal(B.levelOf(45).open, 2);
+});
+
+test("bakery: stars by the time left, and rewards", () => {
+  assert.equal(B.starsFor(50, 100), 3);
+  assert.equal(B.starsFor(30, 100), 2);
+  assert.equal(B.starsFor(5, 100), 1);
+  assert.deepEqual(B.rewardFor(B.levelOf(10), true, 3, 0), { coins: 70, gems: 20, dust: 3, ore: 5 });
+  assert.deepEqual(B.rewardFor(B.levelOf(10), false, 2, 2), { coins: 35, gems: 0, dust: 0, ore: 0 });
+});
+
+test("merge: the sweet shop keeps each level's best stars", () => {
+  const device = (bakery) => ({ best: 1, points: 1, coins: 0, plays: 1, wins: 0, cleared: [], shop: { owned: [], items: {}, petLevels: {}, bring: {} }, bakery });
+  const a = mergeSave(null, cleanSave(device({ stars: { 1: 3, 2: 1 } })), 0);
+  const b = mergeSave(a, cleanSave(device({ stars: { 2: 2, 3: 1, 4: 9 } })), 0);
+  assert.deepEqual(b.bakery, { stars: { 1: 3, 2: 2, 3: 1, 4: 3 } });
+});
