@@ -6,7 +6,9 @@
 // order that wants it, or else waits on the tray; when an order opens, the
 // tray's sweets that it wants go to it. A sweet with nowhere to go (the
 // tray full) ends the game. Some crates are chained until enough orders
-// are served. Every level is dealt from its own seed, and its orders come
+// are served. Each customer waits only so long: one who runs out of
+// patience walks out (a heart lost, three and the shop closes) and comes
+// back later, their order joining the end of the line. Every level is dealt from its own seed, and its orders come
 // from a way of playing it that never needs more tray than it has, so each
 // can be done.
 (function (root, factory) {
@@ -19,6 +21,7 @@
   const SLOTS = 3;      // a layer holds three
   const NEED = 3;       // an order wants three
   const TRAY = 5;       // the waiting tray
+  const HEARTS = 3;     // customers who may walk out before the shop closes
   const SWEETS = [
     { id: "cupcake", name: "คัพเค้ก", emoji: "🧁" },
     { id: "donut", name: "โดนัท", emoji: "🍩" },
@@ -51,10 +54,10 @@
   // under each top one, and its board is the one, of several dealt, that a
   // player who only looks at what shows loses most often.
   const TIERS = [null,
-    { id: "easy", name: "ง่าย", icon: "🟢", from: 1, to: 10, time: 1 },
-    { id: "normal", name: "ปกติ", icon: "🔵", from: 11, to: 25, time: .9 },
-    { id: "hard", name: "ยาก", icon: "🟠", from: 26, to: 40, time: .8 },
-    { id: "veryhard", name: "ยากมาก", icon: "🔴", from: 41, to: 60, time: .68 }];
+    { id: "easy", name: "ง่าย", icon: "🟢", from: 1, to: 10, time: 1, pace: 2.2 },
+    { id: "normal", name: "ปกติ", icon: "🔵", from: 11, to: 25, time: .9, pace: 1.8 },
+    { id: "hard", name: "ยาก", icon: "🟠", from: 26, to: 40, time: .8, pace: 1.5 },
+    { id: "veryhard", name: "ยากมาก", icon: "🔴", from: 41, to: 60, time: .68, pace: 1.25 }];
   const tierOf = (n) => TIERS.findIndex(t => t && n >= t.from && n <= t.to);
   function levelOf(n) {
     const num = Math.max(1, Math.min(LEVELS, Math.floor(n) || 1));
@@ -102,11 +105,15 @@
     const state = {
       level: level.num, crates: dealt.crates.map(c => ({ layers: c.layers.map(l => l.slice()), lock: c.lock })),
       orders: [], queue: dealt.queue.slice(), total: dealt.queue.length, served: 0,
-      tray: [], trayCap: TRAY, over: false, won: false, lost: false, time: dealt.time
+      tray: [], trayCap: TRAY, over: false, won: false, lost: false, time: dealt.time,
+      patience: dealt.patience || 0, hearts: HEARTS, taps: 0
     };
-    for (let i = 0; i < level.open; i++) state.orders.push(state.queue.length ? { kind: state.queue.shift(), have: 0, who: i % CUSTOMERS.length } : null);
+    for (let i = 0; i < level.open; i++) state.orders.push(state.queue.length ? arrive(state, state.queue.shift(), i % CUSTOMERS.length) : null);
     return state;
   }
+  // a customer comes in: a new order, or one who walked out coming back
+  // with what they had already been given (`born`: picks made by then)
+  const arrive = (state, next, who) => (typeof next === "object" ? { ...next, born: state.taps } : { kind: next, have: 0, who, born: state.taps });
   // after anything lands: full orders are served and the next customer
   // comes; the tray's sweets go to the orders that want them; chains fall
   function settle(state, events) {
@@ -115,9 +122,9 @@
       state.orders.forEach((o, i) => {
         if (!o || o.have < NEED) return;
         state.served++;
-        events.push({ type: "served", order: i, kind: o.kind });
+        events.push({ type: "served", order: i, kind: o.kind, waited: state.taps - o.born });
         const who = (o.who + state.orders.length) % CUSTOMERS.length;
-        state.orders[i] = state.queue.length ? { kind: state.queue.shift(), have: 0, who } : null;
+        state.orders[i] = state.queue.length ? arrive(state, state.queue.shift(), who) : null;
         if (state.orders[i]) events.push({ type: "customer", order: i, kind: state.orders[i].kind });
         again = true;
       });
@@ -159,9 +166,30 @@
       return events;
     }
     crate.layers[t][s] = null;
+    state.taps++;
     if (i >= 0) { state.orders[i].have++; events.push({ type: "order", crate: c, slot: s, order: i, kind: k }); }
     else { state.tray.push(k); events.push({ type: "tray", crate: c, slot: s, tray: state.tray.length - 1, kind: k }); }
     if (topOf(crate) !== t && topOf(crate) >= 0) events.push({ type: "reveal", crate: c });
+    settle(state, events);
+    return events;
+  }
+
+  // A customer out of patience walks out: a heart lost, and their order
+  // (with what it has) goes to the end of the line; the next comes in.
+  function leave(state, i) {
+    const events = [];
+    const o = state.orders[i];
+    if (state.over || !o) return events;
+    state.hearts--;
+    state.queue.push({ kind: o.kind, have: o.have, who: o.who });
+    state.orders[i] = arrive(state, state.queue.shift(), o.who);
+    events.push({ type: "leave", order: i, kind: o.kind, hearts: state.hearts });
+    events.push({ type: "customer", order: i, kind: state.orders[i].kind });
+    if (state.hearts <= 0) {
+      state.over = state.lost = true;
+      events.push({ type: "lose", hearts: true });
+      return events;
+    }
     settle(state, events);
     return events;
   }
@@ -284,11 +312,24 @@
       }
     }
     if (!found.length) throw new Error(`level ${level.num}: no deal`);
-    if (found.length === 1) return found[0];
-    // the hardest of them: the one a plain player wins least
-    let best = null;
-    for (const d of found) { const w = plainWins(level, d); if (!best || w < best.w) best = { d, w }; }
-    return best.d;
+    let pick = found[0];
+    if (found.length > 1) {
+      // the hardest of them: the one a plain player wins least
+      let best = null;
+      for (const d of found) { const w = plainWins(level, d); if (!best || w < best.w) best = { d, w }; }
+      pick = best.d;
+    }
+    pick.patience = patienceFor(level, pick);
+    return pick;
+  }
+  // How long a customer waits (seconds): long enough that, going the way
+  // through at the grade's pace (seconds a pick), none ever walks out.
+  function patienceFor(level, dealt) {
+    const st = create(level, dealt);
+    st.trayCap = TRAY + 2;
+    let most = 0;
+    for (const [c, s] of dealt.plan) for (const e of tap(st, c, s)) if (e.type === "served") most = Math.max(most, e.waited);
+    return Math.max(20, Math.round(most * TIERS[level.tier].pace + 6));
   }
   // A plain player, who goes by what shows: a sweet an order wants if there
   // is one, else the sweet with the most of its kind on the tray and on
@@ -345,7 +386,7 @@
   }
 
   return {
-    LEVELS, SLOTS, NEED, TRAY, SWEETS, CUSTOMERS, TIERS,
-    random, levelOf, tierOf, plainWins, timeFor, topOf, picks, left, clone, create, tap, addSlot, shuffle, magic, deal, plan, replay, starsFor, rewardFor
+    LEVELS, SLOTS, NEED, TRAY, HEARTS, SWEETS, CUSTOMERS, TIERS,
+    random, levelOf, tierOf, plainWins, leave, patienceFor, timeFor, topOf, picks, left, clone, create, tap, addSlot, shuffle, magic, deal, plan, replay, starsFor, rewardFor
   };
 });

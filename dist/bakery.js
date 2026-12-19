@@ -49,9 +49,9 @@
   const CONTINUE_GEMS = 20;
   // what each grade brings, for its card the first time
   const TIER_NOTES = [null, null,
-    "ขนมหลายอย่างขึ้น กล่องซ้อนลึกขึ้น และมีกล่องติดโซ่ 🔗 บางด่านเปิดออเดอร์ทีละ 2 ใบ",
-    "ออเดอร์เปิดทีละ 2 ใบ ขนม 10–12 อย่าง กล่องลึก 3–4 ชั้น โซ่ 2 กล่อง และเวลาน้อยลง คิดก่อนหยิบทุกครั้ง!",
-    "ชั้นล่างถูกปิดไว้ ❔ มองไม่เห็นจนกว่าจะหยิบชั้นบนหมด ขนม 12–14 อย่าง โซ่ 3 กล่อง เวลาน้อยลงอีก และทุกด่านคัดกระดานที่ยากที่สุดมาให้ ใช้ตัวช่วยให้คุ้ม!"];
+    "ขนมหลายอย่างขึ้น กล่องซ้อนลึกขึ้น และมีกล่องติดโซ่ 🔗 บางด่านเปิดออเดอร์ทีละ 2 ใบ ลูกค้ารอได้สั้นลง ⏳",
+    "ออเดอร์เปิดทีละ 2 ใบ ขนม 10–12 อย่าง กล่องลึก 3–4 ชั้น โซ่ 2 กล่อง เวลาน้อยลง และลูกค้าใจร้อนขึ้น ⏳ คิดก่อนหยิบทุกครั้ง!",
+    "ชั้นล่างถูกปิดไว้ ❔ มองไม่เห็นจนกว่าจะหยิบชั้นบนหมด ขนม 12–14 อย่าง โซ่ 3 กล่อง เวลาน้อยลงอีก ลูกค้าใจร้อนที่สุด ⏳ และทุกด่านคัดกระดานที่ยากที่สุดมาให้ ใช้ตัวช่วยให้คุ้ม (❄️ หยุดเวลาช่วยให้ลูกค้ารอด้วย)!"];
   const tierOf = (n) => K.TIERS[K.levelOf(n).tier];
 
   // ---- The save ----
@@ -135,7 +135,7 @@
     pic.alt = "";
     const words = el("div", "bakery-intro-words");
     words.append(el("b", null, "ส่งขนมให้ลูกค้าครบทุกออเดอร์"),
-      el("span", null, `แตะขนมบนชั้นบนสุดของกล่อง ขนมที่ลูกค้ารออยู่จะไปที่ออเดอร์ทันที ออเดอร์ละ ${K.NEED} ชิ้น ขนมอื่นไปรอบนถาดพัก (${K.TRAY} ช่อง) ถ้าถาดเต็มแล้วไม่มีที่วางถือว่าแพ้ หยิบชั้นบนหมดแล้วชั้นล่างจะโผล่ขึ้นมา 🔗 กล่องติดโซ่จะเปิดเมื่อส่งออเดอร์ครบตามจำนวน ยิ่งเหลือเวลามากยิ่งได้ดาวมาก · 4 ระดับ: 🟢 ง่าย 🔵 ปกติ 🟠 ยาก 🔴 ยากมาก (ชั้นล่างถูกปิด ❔)`));
+      el("span", null, `แตะขนมบนชั้นบนสุดของกล่อง ขนมที่ลูกค้ารออยู่จะไปที่ออเดอร์ทันที ออเดอร์ละ ${K.NEED} ชิ้น ขนมอื่นไปรอบนถาดพัก (${K.TRAY} ช่อง) ถ้าถาดเต็มแล้วไม่มีที่วางถือว่าแพ้ หยิบชั้นบนหมดแล้วชั้นล่างจะโผล่ขึ้นมา 🔗 กล่องติดโซ่จะเปิดเมื่อส่งออเดอร์ครบตามจำนวน ยิ่งเหลือเวลามากยิ่งได้ดาวมาก ⏳ ลูกค้าแต่ละคนรอได้จำกัด (ดูแถบใต้บัตร) ถ้าหมดจะเดินออกจากร้าน เสีย ❤️ 1 ดวง ครบ ${K.HEARTS} คนแพ้ · 4 ระดับ: 🟢 ง่าย 🔵 ปกติ 🟠 ยาก 🔴 ยากมาก (ชั้นล่างถูกปิด ❔)`));
     intro.append(pic, words);
     const go = button("primary-button bakery-go", `▶ เล่นด่าน ${next}`, () => start(next));
     const sum = el("p", "bakery-sum", `★ ${got}/${K.LEVELS * 3} · ผ่านแล้ว ${Object.keys(r.stars).length}/${K.LEVELS} ด่าน`);
@@ -169,11 +169,15 @@
     const back = button("icon-button bakery-back", "◀", () => showLevels(), "กลับไปเลือกด่าน");
     const T = K.TIERS[level.tier];
     const name = el("b", "bakery-name", `ด่าน ${n}`);
-    name.append(el("span", `bakery-grade is-${T.id}`, `${T.icon} ${T.name}`));
+    const grade = el("span", `bakery-grade is-${T.id}`, T.icon);
+    grade.append(el("small", null, ` ${T.name}`));
+    grade.setAttribute("aria-label", `ระดับ${T.name}`);
+    name.append(grade);
     const time = el("span", "bakery-chip bakery-time");
     const served = el("span", "bakery-chip bakery-served");
     const pauseButton = button("icon-button bakery-pause", "⏸", () => pause(true), "หยุดชั่วคราว");
-    bar.append(back, name, time, served, pauseButton);
+    const hearts = el("span", "bakery-chip bakery-hearts");
+    bar.append(back, name, hearts, time, served, pauseButton);
     const orders = el("div", "bakery-orders");
     const tray = el("div", "bakery-tray");
     tray.setAttribute("aria-label", "ถาดพัก");
@@ -183,8 +187,8 @@
     note.setAttribute("aria-live", "polite");
     view.append(bar, orders, tray, board, note, helpers);
     body.replaceChildren(view);
-    play = { level, dealt, state, view, bar, time, served, orders, tray, board, helpers, note,
-      phase: "play", left: dealt.time, last: performance.now(), frozenUntil: 0, used: {}, continued: 0, cover: null, noteTimer: 0, busy: 0 };
+    play = { level, dealt, state, view, bar, time, served, hearts, orders, tray, board, helpers, note,
+      phase: "play", left: dealt.time, clock: 0, last: performance.now(), frozenUntil: 0, used: {}, continued: 0, cover: null, noteTimer: 0, busy: 0 };
     for (const h of HELPERS) {
       const b = button("bakery-helper", null, () => useHelper(h.id), `${h.name}: ${h.text}`);
       b.dataset.helper = h.id;
@@ -221,11 +225,58 @@
     const now = performance.now(), dt = (now - p.last) / 1000;
     p.last = now;
     if (p.phase !== "play") return;
-    if (now < p.frozenUntil) { p.time.classList.add("is-frozen"); return; }
+    if (now < p.frozenUntil) { p.time.classList.add("is-frozen"); p.orders.classList.add("is-frozen"); return; }
     p.time.classList.remove("is-frozen");
+    p.orders.classList.remove("is-frozen");
     p.left -= dt;
+    p.clock += dt;
     paintTime();
-    if (p.left <= 0) { p.left = 0; lose("time"); }
+    if (p.left <= 0) { p.left = 0; lose("time"); return; }
+    // a customer out of patience walks out
+    const st = p.state;
+    stamp();
+    const i = st.orders.findIndex(o => o && p.clock - o.since >= st.patience);
+    if (i >= 0) walkOut(i);
+    paintPatience();
+  }
+  // when each customer came in (by the play clock, which stops for pauses
+  // and the freeze)
+  function stamp() {
+    const p = play;
+    for (const o of p.state.orders) if (o && o.since == null) o.since = p.clock;
+  }
+  function paintPatience() {
+    const p = play, st = p.state;
+    st.orders.forEach((o, i) => {
+      const card = p.orders.querySelector(`[data-order="${i}"]`);
+      if (!o || !card) return;
+      const share = Math.max(0, 1 - (p.clock - o.since) / st.patience);
+      const bar = card.querySelector(".bakery-patience i");
+      if (bar) { bar.style.width = `${share * 100}%`; bar.style.background = share > .5 ? "#3fcf7a" : share > .25 ? "#ffb52e" : "#ff4f6a"; }
+      card.classList.toggle("is-impatient", share <= .25);
+    });
+  }
+  function walkOut(i) {
+    const p = play, st = p.state;
+    const card = p.orders.querySelector(`[data-order="${i}"]`);
+    const gone = card?.cloneNode(true);
+    const events = K.leave(st, i);
+    if (!events.length) return;
+    if (gone && card && !calm()) {
+      const r = card.getBoundingClientRect();
+      gone.classList.add("bakery-gone");
+      Object.assign(gone.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+      gone.append(el("span", "bakery-huff", "💢"));
+      document.body.append(gone);
+      setTimeout(() => gone.remove(), 900);
+    }
+    render();
+    [440, 349, 262].forEach((n, k) => tone(n, .1, "triangle", .04, k * .08));
+    if (st.lost) { lose("hearts"); return; }
+    say(`😤 ลูกค้าเดินออกจากร้าน! เหลือ ${"❤️".repeat(st.hearts)} · ลูกค้าคนนั้นจะกลับมาต่อคิวท้าย`, 3000);
+    announce(`ลูกค้าเดินออก เหลือหัวใจ ${st.hearts} ดวง`);
+    if (events.some(e => e.type === "served")) for (const e of events) if (e.type === "served") served(e);
+    if (events.some(e => e.type === "win")) setTimeout(() => { if (play === p) win(); }, 450);
   }
   function paintTime() {
     const p = play;
@@ -245,6 +296,9 @@
     const p = play, st = p.state;
     paintTime();
     p.served.textContent = `🧾 ${st.served}/${st.total}`;
+    p.hearts.textContent = "❤️".repeat(Math.max(0, st.hearts)) + "🤍".repeat(Math.max(0, K.HEARTS - st.hearts));
+    p.hearts.setAttribute("aria-label", `หัวใจ ${st.hearts} ดวง`);
+    stamp();
     // the orders
     p.orders.replaceChildren(...st.orders.map((o, i) => {
       const card = el("div", `bakery-order${o ? "" : " is-empty"}`);
@@ -256,10 +310,13 @@
       const want = sweetImg(o.kind, "bakery-order-sweet");
       const dots = el("span", "bakery-dots");
       for (let k = 0; k < K.NEED; k++) dots.append(el("i", k < o.have ? "is-on" : ""));
-      card.append(face, want, dots);
+      const wait = el("span", "bakery-patience");
+      wait.append(el("i"));
+      card.append(face, want, dots, wait);
       card.setAttribute("aria-label", `ลูกค้าอยากได้${sweet(o.kind).name} ${K.NEED} ชิ้น ได้แล้ว ${o.have}`);
       return card;
     }));
+    paintPatience();
     // the tray
     const slots = [];
     for (let t = 0; t < st.trayCap; t++) {
@@ -419,7 +476,7 @@
     render();
     if (why === "tray" && c != null) p.board.querySelector(`[data-crate="${c}"][data-slot="${s}"]`)?.classList.add("is-nope");
     [330, 262, 196].forEach((n, i) => tone(n, .12, "sawtooth", .035, i * .1));
-    const reason = why === "time" ? "หมดเวลาแล้ว" : why === "stuck" ? "ไม่มีขนมให้หยิบต่อแล้ว" : "ถาดพักเต็ม ไม่มีที่วางขนม";
+    const reason = why === "time" ? "หมดเวลาแล้ว" : why === "stuck" ? "ไม่มีขนมให้หยิบต่อแล้ว" : why === "hearts" ? `ลูกค้าเดินออกจากร้านครบ ${K.HEARTS} คน` : "ถาดพักเต็ม ไม่มีที่วางขนม";
     announce(`แพ้ ${reason}`);
     setTimeout(() => {
       if (play !== p) return;
@@ -436,7 +493,7 @@
         actions.append(cont);
       }
       actions.append(button(why === "stuck" || p.continued >= 2 ? "primary-button" : "secondary-button", "เริ่มใหม่", () => start(p.level.num)), button("secondary-button", "เลือกด่าน", () => showLevels()));
-      if (why !== "stuck" && p.continued < 2) box.append(el("p", "bakery-tip", "เล่นต่อ: เพิ่มช่องถาด 1 ช่อง และเวลา 30 วินาที"));
+      if (why !== "stuck" && p.continued < 2) box.append(el("p", "bakery-tip", `เล่นต่อ: เพิ่มช่องถาด 1 ช่อง เวลา 30 วินาที${why === "hearts" ? " และหัวใจคืน 1 ดวง ลูกค้าทุกคนเริ่มรอใหม่" : ""}`));
       box.append(actions);
       cover(box);
     }, 650);
@@ -449,6 +506,8 @@
     showCoins();
     p.continued++;
     p.state.trayCap++;
+    p.state.hearts = Math.max(1, p.state.hearts);
+    for (const o of p.state.orders) if (o) o.since = p.clock;
     p.state.over = p.state.lost = false;
     p.left += 30;
     p.phase = "play";

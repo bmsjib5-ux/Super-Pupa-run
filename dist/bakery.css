@@ -54,8 +54,9 @@
 .bakery-play { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; gap: .35rem; max-width: 46rem; width: 100%; margin: 0 auto; }
 .bakery-bar { display: flex; align-items: center; gap: .35rem; }
 .bakery-bar .icon-button { flex: none; width: 2.3rem; height: 2.3rem; font-size: 1rem; }
-.bakery-name { display: flex; flex: 1; align-items: center; gap: .4rem; min-width: 0; color: #fff; font-size: .95rem; text-align: left; text-shadow: 0 1px 3px rgba(90,20,50,.8); white-space: nowrap; }
-.bakery-grade { padding: .12rem .5rem; border-radius: 999px; font-size: .7rem; text-shadow: none; }
+.bakery-name { display: flex; flex: 1; align-items: center; gap: .4rem; min-width: 0; overflow: hidden; color: #fff; font-size: .95rem; text-align: left; text-shadow: 0 1px 3px rgba(90,20,50,.8); white-space: nowrap; }
+.bakery-grade { flex: none; padding: .12rem .5rem; border-radius: 999px; font-size: .7rem; text-shadow: none; }
+.bakery-grade small { font-size: inherit; font-weight: 900; }
 .bakery-grade.is-easy { color: #0d5a2b; background: #c8f5d6; }
 .bakery-grade.is-normal { color: #0d3f7a; background: #cfe5ff; }
 .bakery-grade.is-hard { color: #7a3a00; background: #ffe0b8; }
@@ -73,6 +74,17 @@
 .bakery-dots { display: flex; gap: .2rem; justify-content: center; }
 .bakery-dots i { width: .55rem; height: .55rem; border: 2px solid #ff8fbb; border-radius: 50%; }
 .bakery-dots i.is-on { background: #ff4f9a; border-color: #ff4f9a; }
+/* patience: a bar under the ticket, red and shaking near the end */
+.bakery-patience { grid-column: 1 / -1; height: .35rem; margin-top: .25rem; overflow: hidden; border-radius: 999px; background: rgba(120,60,80,.18); }
+.bakery-patience i { display: block; height: 100%; width: 100%; border-radius: 999px; background: #3fcf7a; transition: width .25s linear, background .3s; }
+.bakery-order.is-impatient { border-color: #ff6f8a; animation: bakery-fidget .4s ease-in-out infinite alternate; }
+.bakery-order.is-impatient::after { content: "💢"; position: absolute; right: -.35rem; top: -.55rem; font-size: 1.1rem; }
+@keyframes bakery-fidget { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+.bakery-orders.is-frozen .bakery-patience i { background: #49a8ff !important; }
+.bakery-gone { position: fixed; z-index: 90; margin: 0; pointer-events: none; animation: bakery-gone .85s ease-in forwards; }
+.bakery-huff { position: absolute; right: -.3rem; top: -.6rem; font-size: 1.4rem; }
+@keyframes bakery-gone { 20% { transform: translateY(-6px) rotate(-3deg); } to { transform: translate(40px, -60px) rotate(8deg); opacity: 0; } }
+.bakery-hearts { letter-spacing: -.05em; }
 .bakery-order.is-empty { display: grid; place-items: center; min-height: 4.2rem; opacity: .6; }
 .bakery-order-done { color: #2fbf71; font-size: 1.8rem; font-weight: 900; }
 .bakery-order.is-served { animation: bakery-new .45s ease-out; }
@@ -161,8 +173,19 @@
   .bakery-board { grid-template-columns: repeat(3, 1fr); gap: .5rem .35rem; }
   .bakery-helper { min-width: 3.8rem; }
   .bakery-tier small { font-size: .62rem; }
-  .bakery-grade { padding: .1rem .4rem; font-size: .62rem; }
+  .bakery-grade { padding: .1rem .3rem; font-size: .62rem; }
+  .bakery-grade small { display: none; }
+  .bakery-bar { gap: .25rem; }
+  .bakery-chip { padding: .22rem .45rem; font-size: .74rem; }
+  .bakery-hearts { font-size: .66rem; }
+}
+/* the smallest phones: the grade's colour goes, the bar's words shrink */
+@media (max-width: 22rem) {
+  .bakery-grade { display: none; }
+  .bakery-name { font-size: .8rem; }
+  .bakery-chip { padding: .2rem .35rem; font-size: .66rem; }
+  .bakery-bar .icon-button { width: 1.9rem; height: 1.9rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bakery-time.is-low, .bakery-tray.is-tight, .bakery-order.is-served, .bakery-result-face, .bakery-slot.is-nope { animation: none; }
+  .bakery-time.is-low, .bakery-tray.is-tight, .bakery-order.is-served, .bakery-result-face, .bakery-slot.is-nope, .bakery-order.is-impatient { animation: none; }
 }

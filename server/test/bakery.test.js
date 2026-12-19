@@ -129,6 +129,43 @@ test("bakery: four grades up to very hard: more of everything, less time, hidden
   assert.ok(easy >= .95 && normal > hard && hard > very && very <= .05, `${easy} ${normal} ${hard} ${very}`);
 });
 
+test("bakery: a customer out of patience walks out: a heart lost, their order to the end of the line with what it had", () => {
+  const st = shop([[[0, 0, 1]], [[1, 1, 2]], [[2, 2, 0]]], [0, 1, 2], 2);
+  assert.equal(st.hearts, B.HEARTS);
+  B.tap(st, 0, 0);
+  const ev = B.leave(st, 0);
+  assert.deepEqual(types(ev), ["leave", "customer"]);
+  assert.equal(st.hearts, B.HEARTS - 1);
+  // the next in line (2) takes the place; the one who left waits at the end with 1 of 3
+  assert.equal(st.orders[0].kind, 2);
+  assert.deepEqual(st.queue, [{ kind: 0, have: 1, who: 0 }]);
+  // served or not, they come back: 2 and 1 served, then 0 returns with its 1
+  for (const [c, s] of [[1, 2], [2, 0], [2, 1]]) B.tap(st, c, s);
+  for (const [c, s] of [[0, 2], [1, 0], [1, 1]]) B.tap(st, c, s);
+  const back = st.orders.find(o => o && o.kind === 0);
+  assert.equal(back.have, 1);
+  B.tap(st, 0, 1); B.tap(st, 2, 2);
+  assert.ok(st.won);
+  // three walk out and the shop closes
+  const sad = shop([[[0, 1, 2]], [[0, 1, 2]], [[0, 1, 2]]], [0, 1, 2], 1);
+  B.leave(sad, 0); B.leave(sad, 0);
+  assert.equal(sad.over, false);
+  const last = B.leave(sad, 0);
+  assert.ok(sad.lost && types(last).includes("lose"));
+  assert.deepEqual(B.leave(sad, 0), []);
+});
+
+test("bakery: patience lets the way through, at the grade's pace, serve every customer in time", () => {
+  for (const n of [1, 10, 11, 25, 26, 40, 41, 60]) {
+    const level = B.levelOf(n), d = B.deal(level), st = B.create(level, d);
+    assert.ok(d.patience >= 20 && d.patience < d.time, `level ${n} patience ${d.patience}`);
+    for (const [c, s] of d.plan) for (const e of B.tap(st, c, s)) if (e.type === "served") assert.ok(e.waited * B.TIERS[level.tier].pace <= d.patience, `level ${n}`);
+    assert.ok(st.won);
+  }
+  // the harder the grade, the quicker the pace
+  assert.ok(B.TIERS[1].pace > B.TIERS[2].pace && B.TIERS[2].pace > B.TIERS[3].pace && B.TIERS[3].pace > B.TIERS[4].pace);
+});
+
 test("bakery: stars by the time left, and rewards", () => {
   assert.equal(B.starsFor(50, 100), 3);
   assert.equal(B.starsFor(30, 100), 2);
