@@ -112,6 +112,23 @@ test("bakery: sixty levels, each dealt the same every time, a whole number of th
   assert.equal(B.levelOf(45).open, 2);
 });
 
+test("bakery: four grades up to very hard: more of everything, less time, hidden layers, boards a plain player loses", () => {
+  assert.deepEqual([1, 10, 11, 25, 26, 40, 41, 60].map(n => B.levelOf(n).tier), [1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual(B.TIERS.slice(1).map(t => t.name), ["ง่าย", "ปกติ", "ยาก", "ยากมาก"]);
+  for (let n = 1; n <= B.LEVELS; n++) {
+    const lv = B.levelOf(n);
+    assert.equal(lv.hidePeek, lv.tier === 4, `level ${n}`);
+    if (lv.tier >= 3) assert.equal(lv.open, 2, `level ${n}`);
+  }
+  // less time for each sweet up the grades
+  const perItem = (n) => { const lv = B.levelOf(n), d = B.deal(lv); return d.time / d.items; };
+  assert.ok(perItem(5) > perItem(20) && perItem(20) > perItem(35) && perItem(35) > perItem(50));
+  // a plain player wins nearly every easy level and next to no very hard one
+  const avg = (from, to) => { let sum = 0; for (let n = from; n <= to; n++) { const lv = B.levelOf(n); sum += B.plainWins(lv, B.deal(lv)); } return sum / (to - from + 1); };
+  const easy = avg(1, 10), normal = avg(11, 25), hard = avg(26, 40), very = avg(41, 60);
+  assert.ok(easy >= .95 && normal > hard && hard > very && very <= .05, `${easy} ${normal} ${hard} ${very}`);
+});
+
 test("bakery: stars by the time left, and rewards", () => {
   assert.equal(B.starsFor(50, 100), 3);
   assert.equal(B.starsFor(30, 100), 2);

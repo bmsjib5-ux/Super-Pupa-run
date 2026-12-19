@@ -47,6 +47,12 @@
     { id: "freeze", icon: "❄️", name: "หยุดเวลา", text: "หยุดนาฬิกา 20 วินาที" }
   ];
   const CONTINUE_GEMS = 20;
+  // what each grade brings, for its card the first time
+  const TIER_NOTES = [null, null,
+    "ขนมหลายอย่างขึ้น กล่องซ้อนลึกขึ้น และมีกล่องติดโซ่ 🔗 บางด่านเปิดออเดอร์ทีละ 2 ใบ",
+    "ออเดอร์เปิดทีละ 2 ใบ ขนม 10–12 อย่าง กล่องลึก 3–4 ชั้น โซ่ 2 กล่อง และเวลาน้อยลง คิดก่อนหยิบทุกครั้ง!",
+    "ชั้นล่างถูกปิดไว้ ❔ มองไม่เห็นจนกว่าจะหยิบชั้นบนหมด ขนม 12–14 อย่าง โซ่ 3 กล่อง เวลาน้อยลงอีก และทุกด่านคัดกระดานที่ยากที่สุดมาให้ ใช้ตัวช่วยให้คุ้ม!"];
+  const tierOf = (n) => K.TIERS[K.levelOf(n).tier];
 
   // ---- The save ----
   function progress() {
@@ -129,18 +135,25 @@
     pic.alt = "";
     const words = el("div", "bakery-intro-words");
     words.append(el("b", null, "ส่งขนมให้ลูกค้าครบทุกออเดอร์"),
-      el("span", null, `แตะขนมบนชั้นบนสุดของกล่อง ขนมที่ลูกค้ารออยู่จะไปที่ออเดอร์ทันที ออเดอร์ละ ${K.NEED} ชิ้น ขนมอื่นไปรอบนถาดพัก (${K.TRAY} ช่อง) ถ้าถาดเต็มแล้วไม่มีที่วางถือว่าแพ้ หยิบชั้นบนหมดแล้วชั้นล่างจะโผล่ขึ้นมา 🔗 กล่องติดโซ่จะเปิดเมื่อส่งออเดอร์ครบตามจำนวน ยิ่งเหลือเวลามากยิ่งได้ดาวมาก`));
+      el("span", null, `แตะขนมบนชั้นบนสุดของกล่อง ขนมที่ลูกค้ารออยู่จะไปที่ออเดอร์ทันที ออเดอร์ละ ${K.NEED} ชิ้น ขนมอื่นไปรอบนถาดพัก (${K.TRAY} ช่อง) ถ้าถาดเต็มแล้วไม่มีที่วางถือว่าแพ้ หยิบชั้นบนหมดแล้วชั้นล่างจะโผล่ขึ้นมา 🔗 กล่องติดโซ่จะเปิดเมื่อส่งออเดอร์ครบตามจำนวน ยิ่งเหลือเวลามากยิ่งได้ดาวมาก · 4 ระดับ: 🟢 ง่าย 🔵 ปกติ 🟠 ยาก 🔴 ยากมาก (ชั้นล่างถูกปิด ❔)`));
     intro.append(pic, words);
     const go = button("primary-button bakery-go", `▶ เล่นด่าน ${next}`, () => start(next));
     const sum = el("p", "bakery-sum", `★ ${got}/${K.LEVELS * 3} · ผ่านแล้ว ${Object.keys(r.stars).length}/${K.LEVELS} ด่าน`);
     const grid = el("div", "bakery-levels");
-    for (let n = 1; n <= K.LEVELS; n++) {
-      const open = isOpenLevel(n), have = r.stars[n] || 0, lv = K.levelOf(n);
-      const tile = button(`bakery-level${have ? " is-cleared" : open ? " is-next" : " is-locked"}`, null, () => start(n),
-        `ด่าน ${n} ${open ? (have ? `ได้ ${have} ดาว` : "เล่นได้") : "ล็อกอยู่"} · ขนม ${lv.kinds} อย่าง กล่องลึก ${lv.depth} ชั้น`);
-      tile.disabled = !open;
-      tile.append(el("b", null, open ? String(n) : "🔒"), el("small", "bakery-level-stars", open ? starLine(have) : ""), el("small", "bakery-level-info", `${lv.kinds} อย่าง${lv.locks ? " 🔗" : ""}`));
-      grid.append(tile);
+    for (const T of K.TIERS.slice(1)) {
+      let have = 0;
+      for (let n = T.from; n <= T.to; n++) have += r.stars[n] || 0;
+      const headRow = el("h3", `bakery-tier is-${T.id}${isOpenLevel(T.from) ? "" : " is-locked"}`);
+      headRow.append(el("span", null, T.icon), el("b", null, `ระดับ${T.name}`), el("small", null, `ด่าน ${T.from}–${T.to} · ★ ${have}/${(T.to - T.from + 1) * 3}`));
+      grid.append(headRow);
+      for (let n = T.from; n <= T.to; n++) {
+        const open = isOpenLevel(n), got = r.stars[n] || 0, lv = K.levelOf(n);
+        const tile = button(`bakery-level is-${T.id}${got ? " is-cleared" : open ? " is-next" : " is-locked"}`, null, () => start(n),
+          `ด่าน ${n} ระดับ${T.name} ${open ? (got ? `ได้ ${got} ดาว` : "เล่นได้") : "ล็อกอยู่"} · ขนม ${lv.kinds} อย่าง กล่องลึก ${lv.depth} ชั้น`);
+        tile.disabled = !open;
+        tile.append(el("b", null, open ? String(n) : "🔒"), el("small", "bakery-level-stars", open ? starLine(got) : ""), el("small", "bakery-level-info", `${lv.kinds} อย่าง${lv.locks ? ` 🔗${lv.locks}` : ""}${lv.hidePeek ? " ❔" : ""}`));
+        grid.append(tile);
+      }
     }
     body.replaceChildren(intro, go, sum, grid);
     grid.querySelector(".is-next")?.scrollIntoView({ block: "nearest" });
@@ -154,7 +167,9 @@
     const view = el("section", "bakery-play");
     const bar = el("div", "bakery-bar");
     const back = button("icon-button bakery-back", "◀", () => showLevels(), "กลับไปเลือกด่าน");
+    const T = K.TIERS[level.tier];
     const name = el("b", "bakery-name", `ด่าน ${n}`);
+    name.append(el("span", `bakery-grade is-${T.id}`, `${T.icon} ${T.name}`));
     const time = el("span", "bakery-chip bakery-time");
     const served = el("span", "bakery-chip bakery-served");
     const pauseButton = button("icon-button bakery-pause", "⏸", () => pause(true), "หยุดชั่วคราว");
@@ -182,6 +197,18 @@
     tone(523, .08, "triangle", .05); tone(784, .1, "triangle", .05, .08);
     announce(`ด่าน ${n} · ${state.total} ออเดอร์ · เวลา ${clock(dealt.time)}`);
     if (n === 1 && !rec().stars[1]) say("แตะขนมที่ลูกค้าต้องการ ขนมจะลอยไปที่ออเดอร์", 4000);
+    if (n === T.from && TIER_NOTES[level.tier] && !rec().stars[n]) gradeCard(level.tier);
+  }
+  function gradeCard(tier) {
+    const p = play, T = K.TIERS[tier];
+    p.phase = "intro";
+    const box = el("div", `bakery-box bakery-grade-card is-${T.id}`);
+    box.append(el("span", "bakery-grade-big", T.icon), el("h3", null, `ระดับ${T.name}!`), el("p", null, TIER_NOTES[tier]));
+    const actions = el("div", "title-actions");
+    actions.append(button("primary-button", "พร้อมแล้ว ▶", () => { if (play !== p) return; p.cover?.remove(); p.cover = null; p.phase = "play"; p.last = performance.now(); render(); }));
+    box.append(actions);
+    cover(box);
+    [392, 523, 659].forEach((n, i) => tone(n, .1, "triangle", .045, i * .09));
   }
   function stopPlay() {
     clearInterval(timer);
@@ -267,7 +294,7 @@
       // the layer under, peeking, and how many more
       const under = t >= 0 ? crate.layers.slice(t + 1).find(l => l.some(x => x != null)) : null;
       const peek = el("div", "bakery-peek");
-      if (under) for (const k of under) peek.append(k == null ? el("span", "bakery-peek-blank") : sweetImg(k, "bakery-peek-sweet"));
+      if (under) for (const k of under) peek.append(k == null ? el("span", "bakery-peek-blank") : p.level.hidePeek ? el("span", "bakery-peek-hidden", "?") : sweetImg(k, "bakery-peek-sweet"));
       const more = t >= 0 ? crate.layers.slice(t + 1).filter(l => l.some(x => x != null)).length : 0;
       if (more > 1) peek.append(el("b", "bakery-more", `+${more - 1}`));
       box.append(peek);

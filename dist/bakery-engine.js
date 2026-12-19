@@ -45,21 +45,36 @@
   const shuffled = (list, rnd) => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
 
   // ---- A level ----
-  // How many sweets, crates and layers; how many orders are open at once;
-  // chained crates; how much tray the way it is dealt from may use (less
-  // than the player has early on, for room to spare); and the time.
+  // Four grades: easy (1–10), normal (11–25), hard (26–40) and very hard
+  // (41–60). Up the grades come more sweets, crates and layers, more
+  // chains, fewer orders open at once, less time; very hard hides the layer
+  // under each top one, and its board is the one, of several dealt, that a
+  // player who only looks at what shows loses most often.
+  const TIERS = [null,
+    { id: "easy", name: "ง่าย", icon: "🟢", from: 1, to: 10, time: 1 },
+    { id: "normal", name: "ปกติ", icon: "🔵", from: 11, to: 25, time: .9 },
+    { id: "hard", name: "ยาก", icon: "🟠", from: 26, to: 40, time: .8 },
+    { id: "veryhard", name: "ยากมาก", icon: "🔴", from: 41, to: 60, time: .68 }];
+  const tierOf = (n) => TIERS.findIndex(t => t && n >= t.from && n <= t.to);
   function levelOf(n) {
     const num = Math.max(1, Math.min(LEVELS, Math.floor(n) || 1));
-    const kinds = Math.min(SWEETS.length, 3 + Math.ceil(num / 5));
-    const crates = Math.min(12, 4 + Math.ceil(num / 6));
-    const depth = Math.min(4, 1 + Math.floor((num + 2) / 12));
-    const open = num >= 40 || (num >= 10 && num % 5 === 0) ? 2 : 3;
-    const locks = num < 8 ? 0 : num < 25 ? 1 : 2;
-    const room = num < 12 ? 3 : num < 30 ? 4 : 5;
-    return { num, kinds, crates, depth, open, locks, room };
+    const tier = tierOf(num), T = TIERS[tier], f = (num - T.from) / (T.to - T.from);
+    const lerp = (a, b) => Math.round(a + (b - a) * f);
+    const kinds = [0, lerp(4, 6), lerp(6, 9), lerp(10, 12), lerp(12, 14)][tier];
+    const crates = [0, lerp(5, 6), lerp(7, 9), lerp(10, 11), 12][tier];
+    const depth = [0, lerp(1, 2), lerp(2, 3), lerp(3, 4), 4][tier];
+    const open = tier >= 3 || (tier === 2 && num % 5 === 0) ? 2 : 3;
+    const locks = [0, 0, 1, 2, 3][tier];
+    // how much tray the way it is dealt from may use (less than the
+    // player has early on, for room to spare)
+    const room = [0, 3, 4, 5, 5][tier];
+    // how many deals to choose the hardest from
+    const pickHard = [0, 1, 1, 1, 10][tier];
+    return { num, tier, kinds, crates, depth, open, locks, room, pickHard, hidePeek: tier === 4 };
   }
-  // seconds for a level: a little for each sweet, more the deeper they lie
-  const timeFor = (level, items) => Math.round(25 + items * (1.7 + level.depth * .3));
+  // seconds for a level: a little for each sweet, more the deeper they lie,
+  // less up the grades
+  const timeFor = (level, items) => Math.round((20 + items * (1.7 + level.depth * .3)) * TIERS[level.tier].time);
 
   // ---- A board ----
   // crates: [{ layers: [[sweet or null] x3, ...] top first, lock: orders
@@ -225,7 +240,7 @@
     for (const cr of crates) cr.layers = cr.layers.filter(l => l.some(x => x != null));
     // chains: on crates past the first row, after a few orders
     const chained = shuffled(crates.map((_, c) => c).filter(c => c >= 3), rnd).slice(0, level.locks);
-    chained.forEach((c, i) => { crates[c].lock = i === 0 ? 2 + Math.floor(rnd() * 3) : 5 + Math.floor(rnd() * 4); });
+    chained.forEach((c, i) => { crates[c].lock = [2, 5, 9][i] + Math.floor(rnd() * [3, 4, 4][i]); });
     return crates;
   }
   // Play a board without its orders known: finish the threes begun, else
@@ -255,7 +270,8 @@
     }
   }
   function deal(level) {
-    for (let attempt = 0; attempt < 300; attempt++) {
+    const found = [];
+    for (let attempt = 0; attempt < 300 && found.length < (level.pickHard || 1); attempt++) {
       const rnd = random(level.num * 7919 + attempt * 104729 + 11);
       const crates = board(level, rnd);
       for (let tries = 0; tries < 40; tries++) {
@@ -264,10 +280,40 @@
         const way = plan(crates, level, rnd, level.room + (tries % 3));
         if (!way) continue;
         const items = way.taps.length, dealt = { crates, queue: way.queue, plan: way.taps, time: timeFor(level, items), items, attempt };
-        if (replay(level, dealt) <= level.room) return dealt;
+        if (replay(level, dealt) <= level.room) { found.push(dealt); break; }
       }
     }
-    throw new Error(`level ${level.num}: no deal`);
+    if (!found.length) throw new Error(`level ${level.num}: no deal`);
+    if (found.length === 1) return found[0];
+    // the hardest of them: the one a plain player wins least
+    let best = null;
+    for (const d of found) { const w = plainWins(level, d); if (!best || w < best.w) best = { d, w }; }
+    return best.d;
+  }
+  // A plain player, who goes by what shows: a sweet an order wants if there
+  // is one, else the sweet with the most of its kind on the tray and on
+  // show. How many of `runs` games (each shaken differently) it wins.
+  function plainWins(level, dealt, runs = 12) {
+    let wins = 0;
+    for (let r = 0; r < runs; r++) {
+      const rnd = random(level.num * 31 + r * 7 + 3), st = create(level, dealt);
+      while (!st.over) {
+        const can = picks(st);
+        const kindAt = ([c, s]) => st.crates[c].layers[topOf(st.crates[c])][s];
+        const want = can.filter(p => st.orders.some(o => o && o.kind === kindAt(p) && o.have < NEED));
+        let p = want[Math.floor(rnd() * want.length)];
+        if (!p) {
+          const seen = {};
+          for (const q of can) seen[kindAt(q)] = (seen[kindAt(q)] || 0) + 1;
+          for (const k of st.tray) seen[k] = (seen[k] || 0) + 2;
+          let best = -1;
+          for (const q of can) { const v = seen[kindAt(q)] + rnd(); if (v > best) { best = v; p = q; } }
+        }
+        tap(st, p[0], p[1]);
+      }
+      if (st.won) wins++;
+    }
+    return wins / runs;
   }
 
   // Play a dealt level's way for real: the most the tray ever held, or
@@ -299,7 +345,7 @@
   }
 
   return {
-    LEVELS, SLOTS, NEED, TRAY, SWEETS, CUSTOMERS,
-    random, levelOf, timeFor, topOf, picks, left, clone, create, tap, addSlot, shuffle, magic, deal, plan, replay, starsFor, rewardFor
+    LEVELS, SLOTS, NEED, TRAY, SWEETS, CUSTOMERS, TIERS,
+    random, levelOf, tierOf, plainWins, timeFor, topOf, picks, left, clone, create, tap, addSlot, shuffle, magic, deal, plan, replay, starsFor, rewardFor
   };
 });
