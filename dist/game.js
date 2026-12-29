@@ -4570,7 +4570,7 @@
     const dt = Math.min(.033, Math.max(0, (time - last) / 1000 || 0));
     last = time;
     // the card screen covers everything: leave the phone's time to it
-    if (cardsOpen || matchOpen || potionOpen || blocksOpen || screwsOpen || logicOpen || mazeOpen || survivorOpen || gardenOpen || defenseOpen || rhythmOpen || fishingOpen || snakeOpen || bakeryOpen) { requestAnimationFrame(frame); return; }
+    if (cardsOpen || matchOpen || potionOpen || blocksOpen || screwsOpen || logicOpen || mazeOpen || survivorOpen || gardenOpen || defenseOpen || rhythmOpen || fishingOpen || snakeOpen || bakeryOpen || brainOpen) { requestAnimationFrame(frame); return; }
     update(dt);
     render(time);
     drawShopPreview(time);
@@ -5993,7 +5993,7 @@
     // device's. Otherwise only the balance is corrected, keeping whatever
     // the coins did here while the request was out.
     applyCloudSave(remote, uid, sentCoins, full, sentGems = save.gems) {
-      const xp = save.shop.heroXp, stars = save.stars, rewards = save.worldRewards, cards = save.cards, match = save.match, potion = save.potion, blocks = save.blocks, screws = save.screws, logic = save.logic, maze = save.maze, survivor = save.survivor, garden = save.garden, defense = save.defense, rhythm = save.rhythm, fishing = save.fishing, snake = save.snake, bakery = save.bakery;
+      const xp = save.shop.heroXp, stars = save.stars, rewards = save.worldRewards, cards = save.cards, match = save.match, potion = save.potion, blocks = save.blocks, screws = save.screws, logic = save.logic, maze = save.maze, survivor = save.survivor, garden = save.garden, defense = save.defense, rhythm = save.rhythm, fishing = save.fishing, snake = save.snake, bakery = save.bakery, brain = save.brain;
       if (full) {
         Object.assign(save, remote);
       } else {
@@ -6033,6 +6033,8 @@
       // the snake: best score and stars on each board, the most fruit eaten (the look stays this device's)
       // the sweet shop sort: each level's best stars
       if (remote.bakery || bakery) save.bakery = { stars: most(bakery?.stars, remote.bakery?.stars) };
+      // the puzzle rooms: each puzzle's best stars, room by room
+      if (remote.brain || brain) save.brain = Object.fromEntries(["lights", "pipes", "sudoku", "math", "slide"].map(room => [room, most(brain?.[room], remote.brain?.[room])]));
       if (remote.snake || snake) save.snake = { best: most(snake?.best, remote.snake?.best), stars: most(snake?.stars, remote.snake?.stars), eaten: Math.max(Number(snake?.eaten) || 0, Number(remote.snake?.eaten) || 0), skin: snake?.skin || "pink" };
       if (remote.fishing || fishing) save.fishing = { caught: most(fishing?.caught, remote.fishing?.caught), best: most(fishing?.best, remote.fishing?.best), gear: most(fishing?.gear, remote.fishing?.gear), total: Math.max(Number(fishing?.total) || 0, Number(remote.fishing?.total) || 0) };
       // Pupa Logic: practice stars; the later day's streak (on the same day the longer)
@@ -6159,6 +6161,13 @@
       if (open && state === "playing") togglePause(true);
       if (!open) renderLobby();
     },
+    // and the puzzle rooms (brain.js)
+    setBrainOpen(open) {
+      brainOpen = open;
+      document.body.classList.toggle("dialog-open", open);
+      if (open && state === "playing") togglePause(true);
+      if (!open) renderLobby();
+    },
     showModes() { showModes(); },
     resumeTopup(orderId, fromReturn) { openTopup(null, { orderId, fromReturn }); }
   };
@@ -6177,6 +6186,7 @@
   let fishingOpen = false;
   let snakeOpen = false;
   let bakeryOpen = false;
+  let brainOpen = false;
 
   // Card progress from two copies of a save (see cards.js): every card at
   // the higher level, the best stars of each stage; the team comes from
@@ -6608,7 +6618,7 @@
   // (the lobby), the dodge run or the card battles. The lobby's
   // "เลือกโหมด" button comes back here.
   const modeUi = { screen: document.querySelector("#modeScreen") };
-  const skipModes = ["level", "cards", "match", "potion", "blocks", "screws", "logic", "maze", "survivor", "garden", "defense", "rhythm", "fishing", "snake", "bakery"].some(key => new URLSearchParams(location.search).has(key));
+  const skipModes = ["level", "cards", "match", "potion", "blocks", "screws", "logic", "maze", "survivor", "garden", "defense", "rhythm", "fishing", "snake", "bakery", "brain"].some(key => new URLSearchParams(location.search).has(key));
   let newsWaiting = false;
   let modesOpen = false;
 
@@ -6658,6 +6668,7 @@
     if (mode === "fishing") { window.PupaFishing?.open(); return; }
     if (mode === "snake") { window.PupaSnake?.open(); return; }
     if (mode === "bakery") { window.PupaBakery?.open(); return; }
+    if (mode === "brain") { window.PupaBrain?.open(); return; }
     if (mode === "runner") openRunnerLevels();
     else ui.startBtn.focus();
     // what's new waits for the adventure, where it fits
@@ -6677,7 +6688,7 @@
   const XMAS_ART = {
     "pupa-hero-3d": "xmas-pupa", "pupav2-hero": "xmas-pupav2", "ikuya-hero": "xmas-ikuya", "pangji-hero": "xmas-pangji",
     "baitoey-hero": "xmas-baitoey", "chantra-hero": "xmas-pangji", "jibjib-hero": "xmas-jibjib",
-    "mode-potion": "xmas-potion", "mode-blocks": "xmas-blocks", "mode-screws": "xmas-screws", "mode-logic": "xmas-logic", "mode-maze": "xmas-maze", "mode-survivor": "xmas-survivor", "mode-garden": "xmas-garden", "mode-defense": "xmas-defense", "mode-rhythm": "xmas-rhythm", "mode-fishing": "xmas-fishing", "mode-snake": "xmas-snake", "mode-bakery": "xmas-bakery",
+    "mode-potion": "xmas-potion", "mode-blocks": "xmas-blocks", "mode-screws": "xmas-screws", "mode-logic": "xmas-logic", "mode-maze": "xmas-maze", "mode-survivor": "xmas-survivor", "mode-garden": "xmas-garden", "mode-defense": "xmas-defense", "mode-rhythm": "xmas-rhythm", "mode-fishing": "xmas-fishing", "mode-snake": "xmas-snake", "mode-bakery": "xmas-bakery", "mode-brain": "xmas-brain",
   };
   function xmasOn() {
     const asked = new URLSearchParams(location.search).get("season");
@@ -6699,10 +6710,11 @@
   // Shown each time the game opens until the player ticks "don't show"; a
   // new NEWS_VERSION brings it back. Each card jumps to where the new thing
   // lives. Add new entries at the top and bump NEWS_VERSION.
-  const NEWS_VERSION = "2026-12-19c";
+  const NEWS_VERSION = "2026-12-29a";
   const NEWS_DATE = "11 ต.ค. 2569";
   const NEWS_SEEN_KEY = "superPupaRunNewsSeen";
   const NEWS = [
+    { tag: "โหมดใหม่", title: "🧠 ห้องปริศนาลับสมอง · 5 ห้องปริศนา 100 ด่าน", text: "โหมดใหม่ในหน้าเลือกโหมด ศาสตราจารย์ Pupa ชวนมาลับสมองกับ 5 ห้อง ห้องละ 20 ด่าน 4 ระดับ (🟢 ง่าย 🔵 ปกติ 🟠 ยาก 🔴 ยากมาก): 💡 โคมไฟวิเศษ แตะโคมแล้วโคมข้าง ๆ สลับติดดับ ทำให้ติดครบทุกดวง (ถึง 7×7) · 🌸 ต่อท่อรดน้ำ หมุนท่อให้น้ำจากบ่อไหลถึงกระถางดอกไม้ทุกใบ · 🧁 ซูโดกุขนม เติมขนมไม่ให้ซ้ำในแถว คอลัมน์ และกรอบ (4×4 และ 6×6) · 🍩 สมการขนม ขนมแทนตัวเลข หาคำตอบจากสมการ มีบวก ลบ คูณ · 🧩 ภาพเลื่อนปริศนา เลื่อนชิ้นภาพวาดใหม่ 10 ภาพให้ครบ (3×3 ถึง 4×4) ทุกด่านแก้ได้แน่นอนและรู้จำนวนครั้งที่น้อยที่สุด ได้ดาวตามความแม่น ติดตรงไหนกด 💡 คำใบ้ได้ด่านละ 3 ครั้ง ผ่านครั้งแรกได้ 💎 5 ผลึกดาว ✧ 2 และแร่ ⛏ 3 ได้ 3 ดาวครั้งแรกได้อีก 💎 5", image: "brain", open: () => { closeNews(); window.PupaBrain?.open(); } },
     { tag: "ปรับปรุง", title: "⏳ ร้านขนมของ Pupa · ลูกค้ารอได้จำกัด เดินออกจากร้านได้!", text: "ลูกค้าแต่ละช่องมีแถบความอดทนใต้บัตรออเดอร์ (เขียว → เหลือง → แดง) ใกล้หมดจะกระสับกระส่าย 💢 ถ้าหมดลูกค้าจะเดินออกจากร้าน เสีย ❤️ 1 ดวง (มีด่านละ 3 ดวง) ออเดอร์นั้นไปต่อคิวท้าย ลูกค้าคนเดิมจะกลับมาใหม่ ขนมที่ให้ไปแล้วยังนับอยู่ ลูกค้าเดินออกครบ 3 คนถือว่าแพ้ ยิ่งระดับยาก ลูกค้ายิ่งใจร้อน ❄️ หยุดเวลาช่วยให้ลูกค้ารอด้วย เวลาความอดทนของทุกด่านคำนวณให้ทันพอถ้าหยิบถูกทาง และแพ้เพราะหัวใจหมดยังกดเล่นต่อได้ (ได้หัวใจคืน 1 ดวง)", image: "bakery", open: () => { closeNews(); window.PupaBakery?.open(); } },
     { tag: "ปรับปรุง", title: "🔴 ร้านขนมของ Pupa · 4 ระดับความยาก ถึงยากมาก", text: "แบ่ง 60 ด่านเป็น 4 ระดับ: 🟢 ง่าย (1–10) 🔵 ปกติ (11–25) 🟠 ยาก (26–40) และ 🔴 ยากมาก (41–60) ยิ่งระดับสูง ขนมยิ่งหลายอย่าง (ถึง 14 อย่าง) กล่องยิ่งลึก (4 ชั้น) โซ่มากขึ้น (ถึง 3 กล่อง) ออเดอร์เปิดทีละ 2 ใบ และเวลาน้อยลง ระดับยากมากชั้นล่างถูกปิดไว้ ❔ มองไม่เห็นจนกว่าจะหยิบชั้นบนหมด และทุกด่านคัดกระดานที่ยากที่สุดมาให้ เข้าด่านแรกของแต่ละระดับจะมีการ์ดบอกว่ายากขึ้นตรงไหน (นาฬิกาจะรอจนกดพร้อม) ทุกด่านยังแก้ได้แน่นอน ใช้ตัวช่วยให้คุ้ม!", image: "bakery", open: () => { closeNews(); window.PupaBakery?.open(); } },
     { tag: "โหมดใหม่", title: "🧁 ร้านขนมของ Pupa · เกมจัดขนมส่งออเดอร์ 60 ด่าน", text: "โหมดใหม่ในหน้าเลือกโหมด ลูกค้าตัวน้อย (กระต่าย หมี แมว ลูกเป็ด) มาสั่งขนม ออเดอร์ละ 3 ชิ้น แตะขนมบนชั้นบนสุดของกล่อง ขนมที่ลูกค้ารออยู่จะลอยไปที่ออเดอร์ทันที ขนมอื่นไปรอบนถาดพัก 5 ช่อง ถ้าถาดเต็มแล้วไม่มีที่วางถือว่าแพ้ หยิบชั้นบนหมดแล้วชั้นล่างที่เห็นจาง ๆ จะโผล่ขึ้นมา มีกล่องติดโซ่ที่จะเปิดเมื่อส่งออเดอร์ครบตามจำนวน และจับเวลา ยิ่งเหลือเวลามากยิ่งได้ดาวมาก ตัวช่วยด่านละ 1 ครั้ง: ➕ ถาดเพิ่ม 🪄 ไม้กายสิทธิ์เสิร์ฟออเดอร์แรกทันที 🔀 สลับขนม ❄️ หยุดเวลา 20 วินาที ขนม 14 อย่าง เช่น คัพเค้ก มาการอง ดังโงะ ทาร์ตเชอร์รี ทุกด่านแก้ได้แน่นอน ผ่านครั้งแรกได้ 💎 10 ผลึกดาว ✧ 3 และแร่ ⛏ 5 ได้ 3 ดาวครั้งแรกได้อีก 💎 10", image: "bakery", open: () => { closeNews(); window.PupaBakery?.open(); } },
@@ -6910,7 +6922,7 @@
       }
       return row;
     }
-    if (kind === "potion" || kind === "blocks" || kind === "screws" || kind === "logic" || kind === "maze" || kind === "survivor" || kind === "garden" || kind === "defense" || kind === "rhythm" || kind === "fishing" || kind === "snake" || kind === "bakery") {
+    if (kind === "potion" || kind === "blocks" || kind === "screws" || kind === "logic" || kind === "maze" || kind === "survivor" || kind === "garden" || kind === "defense" || kind === "rhythm" || kind === "fishing" || kind === "snake" || kind === "bakery" || kind === "brain") {
       // the puzzle mode's picture from the mode picker
       const img = document.createElement("img");
       img.src = `assets/mode-${kind}.webp`;
@@ -8686,6 +8698,7 @@
     if (fishingOpen) { window.PupaFishing?.key?.(event); return; }
     if (snakeOpen) { window.PupaSnake?.key?.(event); return; }
     if (bakeryOpen) { window.PupaBakery?.key?.(event); return; }
+    if (brainOpen) { window.PupaBrain?.key?.(event); return; }
     if (modesOpen) return;
     if (shopOpen || levelsOpen) { if (event.key === "Escape") { event.preventDefault(); if (shopOpen) closeShop(); else closeLevels(); } return; }
     if (event.key === "Escape" || event.key.toLowerCase() === "p") { event.preventDefault(); togglePause(); return; }
