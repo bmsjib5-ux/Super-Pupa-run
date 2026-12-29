@@ -182,6 +182,8 @@ export function cleanSave(raw) {
     snake: { best: intMap(raw.snake?.best, 1_000_000), stars: intMap(raw.snake?.stars, 3), eaten: int(raw.snake?.eaten, 100_000_000) },
     // the sweet shop sort: best stars per level
     bakery: { stars: intMap(raw.bakery?.stars, 3) },
+    // the puzzle rooms: best stars per puzzle, room by room
+    brain: { lights: intMap(raw.brain?.lights, 3), pipes: intMap(raw.brain?.pipes, 3), sudoku: intMap(raw.brain?.sudoku, 3), math: intMap(raw.brain?.math, 3), slide: intMap(raw.brain?.slide, 3) },
     // Pupa Logic: practice stars, and the daily streak (the last day solved)
     logic: cleanLogic(raw.logic),
     shop: { owned: idList(shop.owned), items: intMap(shop.items, 99), petLevels: intMap(shop.petLevels, 9), heroXp: intMap(shop.heroXp, 10_000_000), bring: {} }
@@ -266,6 +268,7 @@ export function mergeSave(current, incoming, baseCoins, baseGems = 0) {
     fishing: { caught: maxMap(current.fishing?.caught, incoming.fishing?.caught), best: maxMap(current.fishing?.best, incoming.fishing?.best), gear: maxMap(current.fishing?.gear, incoming.fishing?.gear), total: Math.max(current.fishing?.total || 0, incoming.fishing?.total || 0) },
     snake: { best: maxMap(current.snake?.best, incoming.snake?.best), stars: maxMap(current.snake?.stars, incoming.snake?.stars), eaten: Math.max(current.snake?.eaten || 0, incoming.snake?.eaten || 0) },
     bakery: { stars: maxMap(current.bakery?.stars, incoming.bakery?.stars) },
+    brain: Object.fromEntries(["lights", "pipes", "sudoku", "math", "slide"].map(room => [room, maxMap(current.brain?.[room], incoming.brain?.[room])])),
     logic: mergeLogic(current.logic, incoming.logic),
     shop
   };
