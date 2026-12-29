@@ -121,6 +121,7 @@
     homeButton.focus();
   }
   function goHome() {
+    if (guide) { guide.stop?.(); guide = null; guideLayer.hidden = true; guideLayer.replaceChildren(); }
     stopPlay();
     isShown = false;
     screen.hidden = true;
@@ -128,6 +129,12 @@
     game().showModes?.();
   }
   function key(event) {
+    if (guide) {
+      if (event.key === "Escape") { event.preventDefault(); closeGuide(); }
+      else if (event.key === "ArrowRight") { event.preventDefault(); turnPage(1); }
+      else if (event.key === "ArrowLeft") { event.preventDefault(); turnPage(-1); }
+      return;
+    }
     if (play && play.phase === "play") {
       if (play.state.room === "math" && mathKey(event)) return;
       if (play.state.room === "sudoku" && /^[1-6]$/.test(event.key)) { event.preventDefault(); pickSweet(Number(event.key) - 1); return; }
@@ -150,6 +157,8 @@
     words.append(el("b", null, "ศาสตราจารย์ Pupa ชวนมาลับสมอง!"),
       el("span", null, `5 ห้องปริศนา ห้องละ ${K.LEVELS} ด่าน รวม ${K.ROOMS.length * K.LEVELS} ด่าน แต่ละห้องมี 4 ระดับ: 🟢 ง่าย 🔵 ปกติ 🟠 ยาก 🔴 ยากมาก ทุกด่านแก้ได้แน่นอน ติดตรงไหนกด 💡 คำใบ้ได้ (ด่านละ ${K.HINTS} ครั้ง ใช้แล้วดาวลด 1 ดวง)`),
       el("small", "brain-total", `★ ${total}/${K.ROOMS.length * K.LEVELS * 3}`));
+    const how = button("secondary-button brain-how", "📖 วิธีเล่น", () => showGuide(K.ROOMS[0].id), "วิธีเล่นทุกห้อง");
+    words.append(how);
     intro.append(img("assets/brain-pupa.webp", "brain-intro-pic"), words);
     const list = el("div", "brain-rooms");
     for (const R of K.ROOMS) {
@@ -184,6 +193,8 @@
     top.append(button("icon-button brain-back", "◀", () => showHall(), "กลับไปห้องโถง"), img(`assets/brain-room-${id}.webp`, "brain-room-head-pic"));
     const words = el("div", "brain-room-head-words");
     words.append(el("b", null, `${R.icon} ${R.name}`), el("span", null, RULES[id]));
+    const how = button("secondary-button brain-how", "📖 วิธีเล่น", () => showGuide(id), `วิธีเล่น ${R.name}`);
+    words.append(how);
     top.append(words);
     const go = button("primary-button brain-go", `▶ เล่นด่าน ${next}`, () => start(id, next));
     const grid = el("div", "brain-levels");
@@ -243,7 +254,9 @@
     hintButton.append(el("span", "brain-tool-icon", "💡"), el("small", null, "คำใบ้"), el("b", "brain-hint-left", String(K.HINTS)));
     const again = button("brain-tool", null, () => start(id, n), "เริ่มด่านนี้ใหม่");
     again.append(el("span", "brain-tool-icon", "↺"), el("small", null, "เริ่มใหม่"));
-    tools.append(hintButton, again);
+    const how = button("brain-tool", null, () => showGuide(id), "วิธีเล่น");
+    how.append(el("span", "brain-tool-icon", "📖"), el("small", null, "วิธีเล่น"));
+    tools.append(hintButton, again, how);
     view.append(bar, board, below, note, tools);
     body.replaceChildren(view);
     play = { level, state, view, chips, board, below, note, tools, hintButton, phase: "play", cover: null, noteTimer: 0, peekTimer: 0, continued: 0, cells: [], extra: {} };
@@ -253,6 +266,7 @@
     announce(`${R.name} ด่าน ${n} ระดับ${T.name}`);
     if (n === 1 && !rec(id)[1]) say(RULES[id], 5000);
     if (n === T.from && TIER_NOTES[id][level.tier] && !rec(id)[n]) gradeCard();
+    if (!guideSeen().includes(id)) showGuide(id);
   }
   function gradeCard() {
     const p = play, T = K.TIERS[p.level.tier];
@@ -677,6 +691,352 @@
     if (st.room === "lights") flash(h.cells, "is-flip");
   }
 
+  // ---- How to play: four pages a room, each with a small board that
+  // shows a move being made (a finger taps, the board answers), on a loop.
+  const GUIDE_SEEN_KEY = "superPupaBrainGuide";
+  const guideSeen = () => { try { return JSON.parse(localStorage.getItem(GUIDE_SEEN_KEY) || "[]"); } catch { return []; } };
+  const markGuide = (id) => { try { const seen = guideSeen(); if (!seen.includes(id)) localStorage.setItem(GUIDE_SEEN_KEY, JSON.stringify([...seen, id])); } catch { /* private mode */ } };
+  // steps: [[wait ms, do], ...], played in turn and again from the top
+  function sequence(steps) {
+    let timer = 0, k = 0, alive = true;
+    const next = () => {
+      if (!alive) return;
+      const [ms, fn] = steps[k];
+      timer = setTimeout(() => { if (!alive) return; fn(); k = (k + 1) % steps.length; next(); }, ms);
+    };
+    next();
+    return () => { alive = false; clearTimeout(timer); };
+  }
+  function finger(stage) {
+    const f = el("span", "brain-finger", "👆");
+    stage.append(f);
+    return {
+      at(target) {
+        const s = stage.getBoundingClientRect(), r = target.getBoundingClientRect();
+        f.style.left = `${r.left - s.left + r.width / 2}px`;
+        f.style.top = `${r.top - s.top + r.height / 2}px`;
+        f.classList.add("is-on");
+      },
+      tap() { f.classList.remove("is-tap"); void f.offsetWidth; f.classList.add("is-tap"); },
+      hide() { f.classList.remove("is-on"); }
+    };
+  }
+  const restart = (node, className) => { node.classList.remove(className); void node.offsetWidth; node.classList.add(className); };
+  function caption(stage, text = "") { const c = el("p", "brain-demo-cap", text); stage.append(c); return c; }
+  // small boards, drawn with the play's own pieces
+  function miniLamps(n, lit) {
+    const board = el("div", "brain-board is-lights brain-mini");
+    board.style.setProperty("--n", n);
+    const cells = lit.map(v => {
+      const c = el("span", `brain-lamp${v ? " is-on" : ""}`);
+      c.append(img("assets/brain-lamp-off.webp", "brain-lamp-off"), img("assets/brain-lamp-on.webp", "brain-lamp-on"));
+      board.append(c);
+      return c;
+    });
+    const flipAt = (i) => { for (const j of K.neighbours(n, i)) { cells[j].classList.toggle("is-on"); restart(cells[j], "is-flip"); } };
+    return { board, cells, flipAt };
+  }
+  function miniPipes(cols, rows, tiles) {
+    const board = el("div", `brain-board is-pipes brain-mini is-${cols}x${rows}`);
+    board.style.setProperty("--n", cols);
+    board.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    const spin = tiles.map(() => 0);
+    const cells = tiles.map(t => {
+      const c = el("span", `brain-pipe${t.kind === "well" ? " is-well" : t.kind === "pot" ? " is-pot" : ""}`);
+      const turn = el("span", "brain-pipe-turn");
+      turn.append(pipeSvg(t.mask));
+      c.append(turn);
+      if (t.kind === "well") c.append(img("assets/brain-well.webp", "brain-pipe-pic"));
+      if (t.kind === "pot") c.append(img("assets/brain-sprout.webp", "brain-pipe-pic brain-sprout"), img("assets/brain-flower.webp", "brain-pipe-pic brain-flower"));
+      board.append(c);
+      return c;
+    });
+    return {
+      board, cells,
+      turnAt(i) { spin[i]++; cells[i].firstChild.style.transform = `rotate(${spin[i] * 90}deg)`; },
+      wet(list) { cells.forEach((c, i) => { const was = c.classList.contains("is-wet"); c.classList.toggle("is-wet", list.includes(i)); if (!was && list.includes(i) && c.classList.contains("is-pot")) restart(c, "is-bloom"); }); },
+      reset() { board.classList.add("is-still"); spin.fill(0); for (const c of cells) c.firstChild.style.transform = ""; void board.offsetWidth; board.classList.remove("is-still"); }
+    };
+  }
+  // a 4 x 4 of sweets (-1 for a blank) with its boxes drawn
+  const DEMO_SWEETS = [0, 1, 3, 2];   // cupcake, donut, cookie, macaron
+  const DEMO_GRID = [0, 1, 2, 3, 2, 3, 0, 1, 1, 0, 3, 2, 3, 2, 1, 0];
+  function miniSudoku(grid) {
+    const board = el("div", "brain-board is-sudoku is-four brain-mini");
+    board.style.setProperty("--n", 4);
+    const cells = grid.map((v, i) => {
+      const c = el("span", "brain-cell is-given");
+      if (i % 4 === 1) c.classList.add("is-box-right");
+      if (Math.floor(i / 4) === 1) c.classList.add("is-box-bottom");
+      if (v >= 0) c.append(sweetImg(DEMO_SWEETS[v]));
+      else c.classList.remove("is-given");
+      board.append(c);
+      return c;
+    });
+    const put = (i, v) => { cells[i].querySelector("img")?.remove(); if (v >= 0) cells[i].append(sweetImg(DEMO_SWEETS[v])); };
+    const mark = (list) => cells.forEach((c, i) => c.classList.toggle("is-mark", list.includes(i)));
+    return { board, cells, put, mark };
+  }
+  const rowOf = (r) => [0, 1, 2, 3].map(c => r * 4 + c), colOf = (c) => [0, 1, 2, 3].map(r => r * 4 + c), boxOf = (R, C) => [0, 1].flatMap(r => [0, 1].map(c => (R * 2 + r) * 4 + C * 2 + c));
+  // a sum, as in the play (sweets 0 cupcake = 3, 1 donut = 5)
+  const DEMO_Q = { sweets: [0, 1], values: [3, 5] };
+  const sumLine = (tokens, result, shown) => {
+    const row = el("div", "brain-math-line");
+    row.append(tokensRow(tokens, DEMO_Q, shown), el("span", "brain-eq", "="), el("b", `brain-result${result === "?" ? " brain-typed is-empty" : ""}`, String(result)));
+    return row;
+  };
+  const toks = (...p) => p.map(x => typeof x === "number" ? { s: x } : { op: x });
+  function miniSlide(board) {
+    const box = el("div", "brain-board is-slide brain-mini is-numbered");
+    box.style.setProperty("--n", 3);
+    const pic = "assets/brain-pic-study.webp";
+    const tiles = [];
+    for (let piece = 0; piece < 8; piece++) {
+      const t = el("span", "brain-tile");
+      t.style.backgroundImage = `url("${pic}")`;
+      t.style.backgroundSize = "300% 300%";
+      t.style.backgroundPosition = `${(piece % 3) * 50}% ${Math.floor(piece / 3) * 50}%`;
+      t.append(el("b", "brain-tile-num", String(piece + 1)));
+      box.append(t);
+      tiles[piece] = t;
+    }
+    const peek = img(pic, "brain-peek");
+    box.append(peek);
+    const show = (b) => { b.forEach((piece, at) => { if (tiles[piece]) { tiles[piece].style.left = `${(at % 3) * 100 / 3}%`; tiles[piece].style.top = `${Math.floor(at / 3) * 100 / 3}%`; } }); box.classList.toggle("is-done", b.every((v, i) => v === i)); };
+    show(board);
+    return { box, tiles, show };
+  }
+  function mockChips(list) {
+    const row = el("div", "brain-demo-chips");
+    for (const [className, text] of list) row.append(el("span", `brain-chip ${className}`, text));
+    return row;
+  }
+  function mockTool(icon, label, left) {
+    const t = el("span", "brain-tool brain-demo-tool");
+    t.append(el("span", "brain-tool-icon", icon), el("small", null, label));
+    if (left != null) t.append(el("b", "brain-hint-left", String(left)));
+    return t;
+  }
+  // the last page of every room: stars and hints
+  const starsPage = (byMoves) => ({
+    title: "⭐ ดาวและคำใบ้",
+    text: byMoves
+      ? `แถบบนบอกจำนวนครั้งที่ทำไปแล้ว 👆 และเป้าหมาย ทำไม่เกินเป้าได้ ★★★ เกินไม่มากได้ ★★ ทุกด่านรู้จำนวนครั้งที่น้อยที่สุด ติดตรงไหนกด 💡 คำใบ้ เกมจะทำให้ 1 ตา (ด่านละ ${K.HINTS} ครั้ง ใช้แล้วดาวลด 1 ดวง) และกด ↺ เริ่มใหม่ได้ตลอด`
+      : `ไม่ผิดเลยได้ ★★★ ผิด 1 ครั้งได้ ★★ ผิด 2 ครั้งได้ ★ ผิดครบ ${K.HEARTS} ครั้ง (❤️ หมด) ถือว่าแพ้ แต่กดเล่นต่อด้วย 💎 ${CONTINUE_GEMS} ได้ ติดตรงไหนกด 💡 คำใบ้ (ด่านละ ${K.HINTS} ครั้ง ใช้แล้วดาวลด 1 ดวง)`,
+    demo(stage) {
+      stage.append(mockChips(byMoves ? [["brain-moves", "👆 6"], ["brain-goal", "★★★ ≤ 7"]] : [["brain-hearts", "❤️❤️🤍"]]));
+      const tools = el("div", "brain-demo-tools");
+      const hint = mockTool("💡", "คำใบ้", K.HINTS);
+      tools.append(hint, mockTool("↺", "เริ่มใหม่"));
+      stage.append(tools, el("p", "brain-demo-stars", "★★★"));
+      return sequence([[900, () => restart(hint, "is-glow")], [1400, () => hint.classList.remove("is-glow")]]);
+    }
+  });
+  const GUIDE = {
+    lights: [
+      { title: "แตะโคม 1 ครั้ง", text: "โคมที่แตะ และโคมที่ติดกันทั้ง 4 ทิศ (บน ล่าง ซ้าย ขวา) จะสลับกัน ดวงที่ดับจะติด ดวงที่ติดจะดับ",
+        demo(stage) {
+          const m = miniLamps(3, [1, 0, 1, 0, 0, 0, 1, 0, 1]);
+          stage.append(m.board);
+          const f = finger(stage), cap = caption(stage, "โคมดับเป็นรูปกากบาท…");
+          return sequence([[900, () => f.at(m.cells[4])], [500, () => { f.tap(); m.flipAt(4); cap.textContent = "แตะตรงกลาง ติดครบทุกดวง! ✨"; }], [1700, () => f.hide()], [600, () => { m.flipAt(4); cap.textContent = "โคมดับเป็นรูปกากบาท…"; }]]);
+        } },
+      { title: "เป้าหมาย: โคมติดครบทุกดวง", text: "โคมที่ขอบมีเพื่อนน้อยกว่า: แตะมุมสลับ 3 ดวง แตะขอบสลับ 4 ดวง ตรงกลางสลับ 5 ดวง ทำให้ทุกดวงติดสว่างก็ผ่านด่าน",
+        demo(stage) {
+          const m = miniLamps(3, [0, 0, 1, 0, 1, 1, 1, 1, 1]);
+          stage.append(m.board);
+          const f = finger(stage), cap = caption(stage, "มุมซ้ายบนดับ 3 ดวง");
+          return sequence([[900, () => f.at(m.cells[0])], [500, () => { f.tap(); m.flipAt(0); cap.textContent = "แตะมุม สลับแค่ 3 ดวง ✨"; }], [1700, () => f.hide()], [600, () => { m.flipAt(0); cap.textContent = "มุมซ้ายบนดับ 3 ดวง"; }]]);
+        } },
+      { title: "เคล็ดลับ", text: "แตะโคมเดิม 2 ครั้งเท่ากับไม่ได้แตะ และลำดับการแตะไม่สำคัญ วิธีไล่แถว: แตะโคมที่อยู่ใต้โคมที่ยังดับ แถวบนจะติดครบทีละแถว แล้วค่อยแก้แถวล่างสุด",
+        demo(stage) {
+          const m = miniLamps(3, [1, 1, 1, 1, 1, 1, 1, 1, 1]);
+          stage.append(m.board);
+          const f = finger(stage), cap = caption(stage, "แตะครั้งที่ 1…");
+          return sequence([[800, () => f.at(m.cells[4])], [450, () => { f.tap(); m.flipAt(4); }], [900, () => { cap.textContent = "แตะซ้ำที่เดิม…"; }], [500, () => { f.tap(); m.flipAt(4); cap.textContent = "กลับเป็นเหมือนเดิม = ไม่ได้แตะ"; }], [1700, () => { f.hide(); cap.textContent = "แตะครั้งที่ 1…"; }]]);
+        } },
+      starsPage(true)
+    ],
+    pipes: [
+      { title: "แตะเพื่อหมุนท่อ", text: "แตะท่อ 1 ครั้ง ท่อหมุนตามเข็มนาฬิกา 90° ปลายท่อต้องต่อกันพอดีทั้งสองฝั่ง น้ำจึงไหลผ่าน (ท่อเปลี่ยนเป็นสีฟ้า)",
+        demo(stage) {
+          const m = miniPipes(3, 1, [{ mask: 2, kind: "well" }, { mask: 5 }, { mask: 8, kind: "pot" }]);
+          stage.append(m.board);
+          m.wet([0]);
+          const f = finger(stage), cap = caption(stage, "ท่อตรงกลางยังหันผิดทาง");
+          return sequence([[900, () => f.at(m.cells[1])], [450, () => { f.tap(); m.turnAt(1); }], [300, () => { m.wet([0, 1, 2]); cap.textContent = "หมุนแล้วต่อกันพอดี น้ำไหลถึงดอกไม้ 🌸"; }], [1800, () => f.hide()], [500, () => { m.reset(); m.wet([0]); cap.textContent = "ท่อตรงกลางยังหันผิดทาง"; }]]);
+        } },
+      { title: "รดน้ำให้ครบทุกกระถาง", text: "น้ำเริ่มจากบ่อ 💧 แยกไปได้หลายทาง กระถางที่น้ำถึงจะบาน ต้องให้กระถางทุกใบบานจึงผ่านด่าน กระถางหมุนได้ บ่อน้ำหมุนไม่ได้",
+        demo(stage) {
+          const m = miniPipes(2, 2, [{ mask: 6, kind: "well" }, { mask: 4, kind: "pot" }, { mask: 9 }, { mask: 8, kind: "pot" }]);
+          stage.append(m.board);
+          m.wet([0, 2]);
+          const f = finger(stage), cap = caption(stage, "กระถางยังไม่ได้น้ำ 2 ใบ");
+          return sequence([[900, () => f.at(m.cells[1])], [450, () => { f.tap(); m.turnAt(1); }], [300, () => { m.wet([0, 1, 2]); cap.textContent = "บานแล้ว 1 ใบ เหลืออีก 1"; }], [900, () => f.at(m.cells[2])], [450, () => { f.tap(); m.turnAt(2); }], [300, () => { m.wet([0, 1, 2, 3]); cap.textContent = "รดน้ำครบทุกกระถาง! ✨"; }], [1700, () => f.hide()], [500, () => { m.reset(); m.wet([0, 2]); cap.textContent = "กระถางยังไม่ได้น้ำ 2 ใบ"; }]]);
+        } },
+      { title: "รู้จักท่อแต่ละแบบ", text: "ท่อตรงหมุน 2 ครั้งก็กลับที่เดิม ท่อโค้งและท่อสามทางหมุนได้ 4 แบบ เคล็ดลับ: ท่อไม่เคยหันออกนอกกระดาน ดูท่อที่ขอบและมุมก่อน แล้วต่อจากบ่อน้ำออกไป",
+        demo(stage) {
+          const row = el("div", "brain-demo-pieces");
+          for (const [mask, kind, name] of [[5, null, "ท่อตรง"], [3, null, "ท่อโค้ง"], [7, null, "ท่อสามทาง"], [4, "pot", "กระถาง"], [2, "well", "บ่อน้ำ"]]) {
+            const m = miniPipes(1, 1, [{ mask, kind }]);
+            const cell = el("span", "brain-demo-piece");
+            cell.append(m.board, el("small", null, name));
+            row.append(cell);
+            cell.m = m;
+          }
+          stage.append(row);
+          const bends = [...row.children].slice(0, 3);
+          return sequence([[1100, () => bends.forEach(c => c.m.turnAt(0))]]);
+        } },
+      starsPage(true)
+    ],
+    sudoku: [
+      { title: "กติกา: ห้ามซ้ำ", text: "ทุกแถว ทุกคอลัมน์ และทุกกรอบ (เส้นหนา) ต้องมีขนมครบทุกอย่าง อย่างละ 1 ชิ้น ห้ามซ้ำกัน กระดาน 4×4 มีขนม 4 อย่าง กระดาน 6×6 มี 6 อย่าง",
+        demo(stage) {
+          const m = miniSudoku(DEMO_GRID);
+          stage.append(m.board);
+          const cap = caption(stage);
+          return sequence([[300, () => { m.mark(rowOf(0)); cap.textContent = "แถว: ขนมครบ 4 อย่าง ไม่ซ้ำ"; }], [1600, () => { m.mark(colOf(1)); cap.textContent = "คอลัมน์: ขนมครบ ไม่ซ้ำ"; }], [1600, () => { m.mark(boxOf(1, 1)); cap.textContent = "กรอบ: ขนมครบ ไม่ซ้ำ"; }], [1600, () => { m.mark([]); cap.textContent = ""; }]]);
+        } },
+      { title: "วิธีใส่ขนม", text: "แตะช่องว่าง 1 ครั้ง (ช่องจะเป็นสีชมพู) แล้วแตะขนมที่แถบด้านล่าง หรือแตะขนมก่อน แล้วแตะช่องว่างได้หลายช่องติดกัน ตัวเลข ×2 บอกว่าขนมนั้นเหลือต้องใส่อีกกี่ชิ้น",
+        demo(stage) {
+          const grid = DEMO_GRID.slice();
+          grid[6] = -1; grid[9] = -1; grid[15] = -1;
+          const m = miniSudoku(grid);
+          const palette = el("div", "brain-palette brain-demo-palette");
+          const picks = DEMO_SWEETS.map(k => { const b = el("span", "brain-pick"); b.append(sweetImg(k)); palette.append(b); return b; });
+          stage.append(m.board, palette);
+          const f = finger(stage);
+          return sequence([[900, () => f.at(m.cells[6])], [450, () => { f.tap(); m.cells[6].classList.add("is-sel"); }], [800, () => f.at(picks[0])], [450, () => { f.tap(); m.cells[6].classList.remove("is-sel"); m.put(6, 0); }], [1700, () => f.hide()], [500, () => m.put(6, -1)]]);
+        } },
+      { title: "เคล็ดลับ: หาช่องที่มีทางเดียว", text: "มองหาแถว คอลัมน์ หรือกรอบที่ขาดขนมอยู่ชิ้นเดียว หรือขนมที่วางได้ที่เดียว ไม่ต้องเดา ทุกช่องหาเหตุผลได้เสมอ ใส่ผิดจะเสีย ❤️ และขนมไม่ถูกวาง",
+        demo(stage) {
+          const grid = DEMO_GRID.slice();
+          for (const i of [1, 4, 6, 13]) grid[i] = -1;
+          const m = miniSudoku(grid);
+          stage.append(m.board);
+          const cap = caption(stage, "");
+          return sequence([[800, () => { m.mark(rowOf(3)); cap.textContent = "แถวล่างขาดแค่มาการอง…"; }], [1300, () => { m.put(13, 2); restart(m.cells[13], "is-unit"); cap.textContent = "ใส่ได้ทางเดียว ✨"; }], [1600, () => { m.mark([]); m.put(13, -1); cap.textContent = ""; }]]);
+        } },
+      starsPage(false)
+    ],
+    math: [
+      { title: "ขนมแทนตัวเลข", text: "ขนมอย่างเดียวกันมีค่าเท่ากันทุกบรรทัด เริ่มจากบรรทัดแรก: คัพเค้ก 2 ชิ้นรวมกันได้ 6 แสดงว่าคัพเค้ก 1 ชิ้น = 3",
+        demo(stage) {
+          const card = el("div", "brain-math-card brain-demo-card");
+          stage.append(card);
+          const cap = caption(stage);
+          const draw = (shown) => card.replaceChildren(sumLine(toks(0, "+", 0), 6, shown));
+          return sequence([[200, () => { draw([]); cap.textContent = "🧁 + 🧁 = 6 …"; }], [1500, () => { draw([0]); cap.textContent = "ดังนั้น 🧁 = 3 ✨"; }], [2000, () => {}]]);
+        } },
+      { title: "ไล่หาทีละบรรทัด", text: "แต่ละบรรทัดมีขนมใหม่แค่ 1 อย่าง ใช้ค่าที่รู้แล้วหาค่าที่เหลือ: 3 + โดนัท = 8 ดังนั้นโดนัท = 5",
+        demo(stage) {
+          const card = el("div", "brain-math-card brain-demo-card");
+          stage.append(card);
+          const cap = caption(stage);
+          const draw = (shown) => card.replaceChildren(sumLine(toks(0, "+", 0), 6, [0]), sumLine(toks(0, "+", 1), 8, shown));
+          return sequence([[200, () => { draw([0]); cap.textContent = "รู้แล้วว่า 🧁 = 3 · 3 + 🍩 = 8 …"; }], [1600, () => { draw([0, 1]); cap.textContent = "ดังนั้น 🍩 = 5 ✨"; }], [2000, () => {}]]);
+        } },
+      { title: "คูณก่อน แล้วค่อยบวกลบ", text: "เครื่องหมาย × ต้องคิดก่อนเสมอ แล้วจึงบวกลบจากซ้ายไปขวา พิมพ์คำตอบด้วยปุ่มตัวเลข แล้วกด ✓ ด่านละ 3 ข้อ ตอบผิดเสีย ❤️",
+        demo(stage) {
+          const card = el("div", "brain-math-card brain-demo-card");
+          stage.append(card);
+          const cap = caption(stage);
+          const draw = (answer) => card.replaceChildren(sumLine(toks(1, "+", 0, "×", 1), answer, [0, 1]));
+          return sequence([[200, () => { draw("?"); cap.textContent = "🍩 + 🧁 × 🍩 = ?"; }], [1400, () => { cap.textContent = "คูณก่อน: 3 × 5 = 15"; }], [1500, () => { cap.textContent = "แล้วบวก: 5 + 15 = 20"; }], [1300, () => { draw(20); cap.textContent = "พิมพ์ 20 แล้วกด ✓ ถูกต้อง! ✨"; }], [1900, () => {}]]);
+        } },
+      starsPage(false)
+    ],
+    slide: [
+      { title: "แตะชิ้นข้างช่องว่าง", text: "แตะชิ้นภาพที่อยู่ติดกับช่องว่าง ชิ้นนั้นจะเลื่อนเข้าไปแทน เรียงทุกชิ้นกลับที่เดิมจนภาพครบก็ผ่านด่าน",
+        demo(stage) {
+          const m = miniSlide([0, 1, 2, 3, 4, 5, 6, 8, 7]);
+          stage.append(m.box);
+          const f = finger(stage), cap = caption(stage, "ชิ้นที่ 8 อยู่ผิดที่");
+          return sequence([[900, () => f.at(m.tiles[7])], [450, () => { f.tap(); m.show([0, 1, 2, 3, 4, 5, 6, 7, 8]); cap.textContent = "เลื่อนเข้าที่ ภาพครบ! ✨"; }], [1900, () => f.hide()], [500, () => { m.show([0, 1, 2, 3, 4, 5, 6, 8, 7]); cap.textContent = "ชิ้นที่ 8 อยู่ผิดที่"; }]]);
+        } },
+      { title: "เลื่อนทีละหลายชิ้น", text: "แตะชิ้นที่อยู่แถวหรือคอลัมน์เดียวกับช่องว่าง แม้อยู่ไกล ชิ้นที่อยู่ระหว่างทางจะเลื่อนไปพร้อมกัน (นับตามจำนวนชิ้นที่เลื่อน)",
+        demo(stage) {
+          const m = miniSlide([0, 1, 2, 3, 4, 5, 8, 6, 7]);
+          stage.append(m.box);
+          const f = finger(stage), cap = caption(stage, "ช่องว่างอยู่ซ้ายล่าง");
+          return sequence([[900, () => f.at(m.tiles[7])], [450, () => { f.tap(); m.show([0, 1, 2, 3, 4, 5, 6, 7, 8]); cap.textContent = "แตะชิ้นไกล เลื่อนไปพร้อมกัน 2 ชิ้น ✨"; }], [1900, () => f.hide()], [500, () => { m.show([0, 1, 2, 3, 4, 5, 8, 6, 7]); cap.textContent = "ช่องว่างอยู่ซ้ายล่าง"; }]]);
+        } },
+      { title: "ตัวช่วยดูภาพ", text: "กด 👁 ดูภาพเฉลย 2 วินาที กด 🔢 เปิดตัวเลขบนชิ้น (1 ถึง 8 นับจากซ้ายบน) เคล็ดลับ: เรียงแถวบนให้เสร็จก่อน แล้วค่อยทำแถวถัดไป ระดับยากมากเป็นภาพ 4×4",
+        demo(stage) {
+          const m = miniSlide([4, 0, 2, 3, 8, 1, 6, 7, 5]);
+          m.box.classList.remove("is-numbered");
+          const tools = el("div", "brain-demo-tools");
+          const eye = mockTool("👁", "ดูภาพ"), nums = mockTool("🔢", "ตัวเลข");
+          tools.append(eye, nums);
+          stage.append(m.box, tools);
+          const f = finger(stage);
+          return sequence([[900, () => f.at(eye)], [450, () => { f.tap(); m.box.classList.add("is-peek"); }], [1600, () => m.box.classList.remove("is-peek")], [700, () => f.at(nums)], [450, () => { f.tap(); m.box.classList.add("is-numbered"); nums.classList.add("is-on"); }], [1800, () => { f.hide(); m.box.classList.remove("is-numbered"); nums.classList.remove("is-on"); }]]);
+        } },
+      starsPage(true)
+    ]
+  };
+  const guideLayer = el("div", "brain-guide");
+  guideLayer.hidden = true;
+  frame.append(guideLayer);
+  let guide = null;   // { id, page, stop, done }
+  function showGuide(id, done) {
+    if (!GUIDE[id]) return;
+    guide?.stop?.();
+    guide = { id, page: 0, stop: null, done };
+    markGuide(id);
+    guideLayer.hidden = false;
+    drawGuide();
+    tone(659, .06, "triangle", .04); tone(880, .07, "triangle", .04, .06);
+  }
+  function closeGuide() {
+    if (!guide) return;
+    guide.stop?.();
+    const done = guide.done;
+    guide = null;
+    guideLayer.hidden = true;
+    guideLayer.replaceChildren();
+    done?.();
+    (play?.hintButton || body.querySelector("button"))?.focus?.();
+  }
+  function turnPage(step) {
+    if (!guide) return;
+    const pages = GUIDE[guide.id];
+    const to = guide.page + step;
+    if (to >= pages.length) { closeGuide(); return; }
+    if (to < 0) return;
+    guide.page = to;
+    drawGuide();
+    tone(step > 0 ? 784 : 587, .04, "sine", .03);
+  }
+  function drawGuide() {
+    const g = guide, R = roomOf(g.id), pages = GUIDE[g.id], page = pages[g.page];
+    g.stop?.();
+    const box = el("div", "brain-box brain-guide-box");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", `วิธีเล่น ${R.name}`);
+    const top = el("div", "brain-guide-top");
+    const tabs = el("div", "brain-guide-tabs");
+    for (const Q of K.ROOMS) {
+      const t = button(`brain-guide-tab${Q.id === g.id ? " is-on" : ""}`, null, () => { if (guide && Q.id !== guide.id) { guide.stop?.(); guide.id = Q.id; guide.page = 0; markGuide(Q.id); drawGuide(); } }, `วิธีเล่น ${Q.name}`);
+      t.append(img(`assets/brain-room-${Q.id}.webp`, "brain-guide-tab-pic"));
+      tabs.append(t);
+    }
+    top.append(tabs, button("icon-button brain-guide-close", "✕", () => closeGuide(), "ปิดวิธีเล่น"));
+    const stage = el("div", "brain-demo");
+    const dots = el("div", "brain-guide-dots");
+    pages.forEach((_, k) => dots.append(el("i", k === g.page ? "is-on" : "")));
+    const nav = el("div", "title-actions brain-guide-nav");
+    const prev = button("secondary-button", "◀ ก่อนหน้า", () => turnPage(-1));
+    prev.disabled = g.page === 0;
+    const last = g.page === pages.length - 1;
+    nav.append(prev, button("primary-button", last ? (play?.level ? "เริ่มเล่น ▶" : "เข้าใจแล้ว ✓") : "ถัดไป ▶", () => turnPage(1)));
+    box.append(top, el("p", "brain-guide-room", `📖 วิธีเล่น · ${R.icon} ${R.name} · ${g.page + 1}/${pages.length}`), stage, el("h3", null, page.title), el("p", "brain-guide-text", page.text), dots, nav);
+    guideLayer.replaceChildren(box);
+    g.stop = page.demo(stage);
+    nav.lastChild.focus();
+  }
+
   // ---- Covers ----
   function cover(box) {
     const p = play;
@@ -763,7 +1123,8 @@
 
   // `run` is read by the browser tests to play
   window.PupaBrain = {
-    open, close: goHome, key, start, showRoom, showHall, get isOpen() { return isShown; },
+    open, close: goHome, key, start, showRoom, showHall, guide: showGuide, closeGuide, get isOpen() { return isShown; },
+    get guideOpen() { return guide ? { room: guide.id, page: guide.page, pages: GUIDE[guide.id].length } : null; },
     get run() { return play && play.level ? { room: play.state.room, phase: play.phase, level: play.level.num, state: play.state, cover: Boolean(play.cover) } : null; }
   };
   // Test link: ?brain opens the hall (?brain=slide a room).

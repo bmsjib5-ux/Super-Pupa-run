@@ -200,6 +200,52 @@
 .brain-peek { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; transition: opacity .35s ease; }
 .brain-board.is-peek .brain-peek, .brain-board.is-done .brain-peek { opacity: 1; }
 
+/* ---- how to play: a page at a time, a small board showing the move ---- */
+.brain-guide { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 1rem; background: rgba(30,15,60,.62); }
+.brain-guide[hidden] { display: none; }
+.brain-box.brain-guide-box { width: min(26rem, 100%); gap: .4rem; padding: .7rem .9rem .9rem; }
+.brain-guide-top { display: flex; align-items: center; gap: .4rem; justify-self: stretch; }
+.brain-guide-tabs { display: flex; flex: 1; justify-content: center; gap: .3rem; }
+.brain-guide-tab { width: 2.6rem; height: 2.6rem; padding: .15rem; border: 2px solid transparent; border-radius: .7rem; background: rgba(200,180,255,.25); cursor: pointer; }
+.brain-guide-tab.is-on { border-color: #a98bff; background: #fff; box-shadow: 0 0 .5rem rgba(169,139,255,.7); }
+.brain-guide-tab-pic { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.brain-guide-close.icon-button { flex: none; width: 2rem; height: 2rem; color: #5b2fb0; font-size: .9rem; border: 2px solid #c8b4ff; background: #fff; box-shadow: 0 .15rem 0 #d8caff; }
+.brain-box .brain-guide-room { color: #7a5ab8; font-size: .72rem; font-weight: 900; }
+.brain-box .brain-guide-text { min-height: 3.8rem; color: #4a3a6a; font-size: .8rem; line-height: 1.55; }
+.brain-guide-dots { display: flex; gap: .3rem; }
+.brain-guide-dots i { width: .5rem; height: .5rem; border-radius: 999px; background: #d8caff; transition: width .2s; }
+.brain-guide-dots i.is-on { width: 1.2rem; background: #8f6bff; }
+.brain-guide-nav .secondary-button:disabled { visibility: hidden; }
+.brain-how.secondary-button { justify-self: start; min-width: 0; margin-top: .15rem; padding: .3rem .75rem; color: #5b2fb0; font-size: .78rem; border: 2px solid #c8b4ff; background: #fff; box-shadow: 0 .18rem 0 #d8caff; }
+.brain-demo { position: relative; display: grid; place-items: center; align-content: center; gap: .35rem; justify-self: stretch; min-height: 12.6rem; padding: .6rem; border-radius: 1rem; background: linear-gradient(180deg, #4a3088, #2e1f5e); box-shadow: inset 0 0 1rem rgba(0,0,0,.3); overflow: hidden; }
+.brain-demo .brain-board.brain-mini { --size: 9rem; margin: 0; border-width: 2px; border-radius: .9rem; }
+.brain-demo .brain-board.brain-mini.is-3x1 { --size: 10.5rem; aspect-ratio: 3 / 1; }
+.brain-demo .brain-board.brain-mini.is-2x2 { --size: 8rem; }
+.brain-demo .brain-board.brain-mini.is-1x1 { --size: 3.3rem; padding: 4%; border-radius: .6rem; }
+.brain-demo .brain-board.is-sudoku.brain-mini { --size: 8.4rem; }
+.brain-demo .brain-tile-num { top: .1rem; left: .12rem; min-width: .9rem; font-size: .56rem; line-height: .9rem; }
+.brain-board.is-still .brain-pipe-turn { transition: none; }
+.brain-cell.is-mark, .brain-cell.is-given.is-mark { background: #c8f0ff; }
+.brain-demo-cap { min-height: 1.1rem; margin: 0; color: #fff4b8; font-size: .78rem; font-weight: 900; text-shadow: 0 1px 3px rgba(20,10,40,.9); }
+.brain-box .brain-demo-cap { font-size: .78rem; }
+.brain-finger { position: absolute; z-index: 5; left: 50%; top: 110%; font-size: 1.9rem; line-height: 1; opacity: 0; transform: translate(-35%, -15%); transition: left .4s ease, top .4s ease, opacity .25s; pointer-events: none; filter: drop-shadow(0 .2rem .2rem rgba(0,0,0,.45)); }
+.brain-finger.is-on { opacity: 1; }
+.brain-finger.is-tap { animation: brain-tap .35s ease; }
+@keyframes brain-tap { 50% { transform: translate(-35%, -15%) scale(.72); } }
+.brain-demo-palette { gap: .25rem; }
+.brain-demo-palette .brain-pick { width: 2.3rem; padding: .15rem; cursor: default; }
+.brain-demo-palette .brain-pick .brain-sweet { width: 1.7rem; height: 1.7rem; }
+.brain-demo-card.brain-math-card { width: min(100%, 17rem); padding: .5rem .6rem; box-shadow: 0 .3rem .7rem rgba(0,0,0,.3); }
+.brain-demo-card .brain-term-sweet { width: 2.2rem; height: 2.2rem; }
+.brain-demo-chips, .brain-demo-tools { display: flex; justify-content: center; gap: .45rem; }
+.brain-demo-tool { cursor: default; }
+.brain-demo-tool.is-glow { animation: brain-hinted .9s ease 2; }
+.brain-demo-tool.is-on { background: linear-gradient(180deg, #fff6c8, #ffe07a); }
+.brain-box .brain-demo-stars { color: #f0a020; font-size: 1.7rem; letter-spacing: .1em; text-shadow: 0 0 .6rem rgba(240,160,32,.6); }
+.brain-demo-pieces { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.brain-demo-piece { display: grid; justify-items: center; gap: .25rem; }
+.brain-demo-piece small { color: #fff; font-size: .62rem; font-weight: 800; }
+
 /* ---- covers ---- */
 .brain-cover { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 1rem; background: rgba(30,15,60,.55); }
 .brain-box { display: grid; justify-items: center; gap: .35rem; width: min(24rem, 100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.1rem; border: 3px solid #fff; border-radius: 1.3rem; color: #3a2a5a; text-align: center; background: linear-gradient(180deg, #fff, #efe6ff); box-shadow: 0 .6rem 1.4rem rgba(20,10,40,.45); }
@@ -283,6 +329,7 @@
   .brain-play.is-math .brain-tools { grid-column: 2; grid-row: 4; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .brain-finger.is-tap, .brain-demo-tool.is-glow,
   .brain-intro-pic, .brain-result-pupa, .brain-cell.is-wrong, .brain-math-card.is-wrong, .brain-tile.is-stuck, .brain-lamp.is-hinted, .brain-pipe.is-hinted, .brain-cell.is-hinted { animation: none; }
   .brain-tile, .brain-pipe-turn { transition: none; }
 }
